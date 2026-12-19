@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Photo</string>
+    <string name="share_import_label">导入到 Photo</string>
+    <string name="view_import_label">用 Photo 打开图片</string>
+</resources>

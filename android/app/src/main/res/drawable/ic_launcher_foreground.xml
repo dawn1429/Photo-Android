@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Photo 银蓝光圈：冷光镜头内盘 + 精确六叶光圈线，粗线圆头，适配圆形/圆角方形桌面遮罩。 -->
+    <path android:pathData="M54,23.90 a30.10,30.10 0 1,0 0,60.20 a30.10,30.10 0 1,0 0,-60.20 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="44" android:centerY="42" android:gradientRadius="52">
+                <item android:offset="0" android:color="#FF345C7D"/>
+                <item android:offset="0.48" android:color="#FF19364F"/>
+                <item android:offset="1" android:color="#FF0B1A2B"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:strokeColor="#33E1F2FF" android:strokeWidth="1.1" android:fillColor="#00000000"
+        android:pathData="M54,23.90 a30.10,30.10 0 1,0 0,60.20 a30.10,30.10 0 1,0 0,-60.20 Z"/>
+    <path android:strokeColor="#FFE9F4FC" android:strokeWidth="3.2" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M60.58,42.60 L75.65,69.98"/>
+    <path android:strokeColor="#FFE9F4FC" android:strokeWidth="3.2" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M47.42,42.60 L78.67,43.24"/>
+    <path android:strokeColor="#FFE9F4FC" android:strokeWidth="3.2" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M40.83,54.00 L57.01,27.26"/>
+    <path android:strokeColor="#FFE9F4FC" android:strokeWidth="3.2" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M47.42,65.40 L32.35,38.02"/>
+    <path android:strokeColor="#FFE9F4FC" android:strokeWidth="3.2" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M60.58,65.40 L29.33,64.76"/>
+    <path android:strokeColor="#FFE9F4FC" android:strokeWidth="3.2" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M67.17,54.00 L50.99,80.74"/>
+    <path android:strokeColor="#FFE9F4FC" android:strokeWidth="3.2" android:fillColor="#00000000"
+        android:pathData="M54,25.50 a28.50,28.50 0 1,0 0,57.00 a28.50,28.50 0 1,0 0,-57.00 Z"/>
+</vector>

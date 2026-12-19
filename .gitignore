@@ -1,0 +1,51 @@
+# ── 本机工具链、工作目录与缓存（不发布）──
+.tools/
+.work/
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+
+# ── Android 构建产物与本机配置（不发布）──
+android/.gradle/
+android/build/
+android/app/build/
+android/.cxx/
+android/local.properties
+android/keystore.properties
+android/keystore/
+android/**/*.jks
+android/**/*.keystore
+android/**/*.p12
+android/**/keystore.properties
+
+# ── 大体积设计素材 / 私有测试样张（不发布）──
+design/
+tests/fixtures/dng/
+
+# ── 发布包：只提交最新安卓版 APK 与校验值 ──
+dist/*
+!dist/Photo-v0.11.1-android.apk
+!dist/Photo-v0.11.1-android.sha256
+
+# ── 截图：只提交 README / 文档引用的精选截图 ──
+screenshots/*
+!screenshots/real-v0110/
+!screenshots/real-v0110/01-real-histogram-info.png
+!screenshots/hist-v0110/
+!screenshots/hist-v0110/
+!screenshots/v0109/
+!screenshots/v0108/
+!screenshots/raw-v0107/
+!screenshots/real-v0109/
+screenshots/real-v0109/*
+!screenshots/real-v0109/01-library-migrated.png
+!screenshots/real-v0108/
+screenshots/real-v0108/*
+!screenshots/real-v0108/drawer-logo-fixed.png
+!screenshots/real-v0108/saved-online-photo.jpg
+!screenshots/real-v0108/local-multiselect-disabled.png

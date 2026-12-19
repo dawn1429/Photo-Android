@@ -1,0 +1,27 @@
+/* 显影 v0.8 · 真实缩放、两到五列、单色玻璃辨识度 */
+/* 片库：放大最多两列、缩小最少五列；只换列数不重播入场动画。 */
+.photo-grid.cols-5{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.photo-grid{grid-auto-rows:max-content}
+.tile{transition:transform .18s ease,border-radius .25s ease,box-shadow .2s ease}
+.cols-5 .tile{border-radius:11px}
+.cols-5 .tile:hover img{transform:scale(1.045)}
+.cols-2 .tile{box-shadow:0 10px 26px rgba(0,0,0,.3)}
+
+/* 抽片：双指以真实像素比缩放 1×–5×，放大后可单指平移。 */
+.viewer-stage img{cursor:grab;will-change:transform;transform-origin:50% 50%}
+.viewer-stage.zoomed img{cursor:grab}
+.viewer-stage.zoomed:active img{cursor:grabbing}
+/* 放大时只呈现清晰照片；操作引导已由查看器底部常驻提示承担，不再额外叠一层浮标。 */
+
+/* 三种色系保持各自单色，但明暗、饱和度与冷暖明确区分。 */
+.phone[data-tone="silver"] .ambient{filter:saturate(.72) brightness(1.08)}
+.phone[data-tone="graphite"] .ambient{filter:saturate(.35) brightness(.62)}
+.phone[data-tone="graphite"]{color-scheme:dark}
+.phone[data-tone="mist"] .ambient{filter:saturate(1.25) hue-rotate(-8deg) brightness(1.05)}
+.phone[data-tone="graphite"] .glass,
+.phone[data-tone="graphite"] .dock,
+.phone[data-tone="graphite"] .drawer,
+.phone[data-tone="graphite"] .sheet,
+.phone[data-tone="graphite"] .viewer-top .viewer-count{box-shadow:inset 0 1px 0 rgba(255,244,230,.12),0 12px 34px rgba(0,0,0,.5)}
+.rec-card img.broken{opacity:0}
+.rec-card{background:linear-gradient(145deg,rgba(var(--tint),.12),rgba(var(--tint),.035))}

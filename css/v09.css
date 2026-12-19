@@ -1,0 +1,89 @@
+/* 显影 v0.9 · 真正的三通道直方图、跨度更大的外观滑轨、极简批注与实时预览 */
+
+/* 背景与高光：两个滑轨都会直接改变这套玻璃的亮度、厚度、雾面和光晕。 */
+.phone{
+  background:
+    radial-gradient(118% 72% at 12% 0%,rgba(var(--tint),var(--bg1)) 0%,transparent 66%),
+    radial-gradient(95% 68% at 96% 24%,rgba(var(--tint),var(--bg2)) 0%,transparent 66%),
+    radial-gradient(110% 82% at 50% 105%,rgba(var(--tint),var(--bg3)) 0%,transparent 68%),
+    linear-gradient(170deg,#04070a 0%,#030609 54%,#05090d 100%);
+  transition:background .24s ease;
+}
+.phone .ambient{opacity:var(--aura);transition:opacity .22s ease}
+.phone .glass{
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,calc(.07 + var(--hi) * .89)),
+    inset 1px 0 0 rgba(var(--tint),calc(.015 + var(--hi) * .16)),
+    inset 0 -1px 0 rgba(var(--tint),calc(.02 + var(--hi) * .21)),
+    0 12px 34px rgba(0,0,0,calc(.18 + var(--hi) * .3)),
+    0 0 calc(var(--hi) * 34px) rgba(var(--tint),calc(var(--hi) * .22));
+  transition:background .22s ease,box-shadow .22s ease,border-color .22s ease;
+}
+
+/* 外观设置：滑轨更醒目，两端有真实极端。 */
+.tone-card{transition:background .16s ease,border-color .16s ease,box-shadow .16s ease,transform .16s ease}
+.tone-card:active{transform:scale(.965)}
+.field-label{margin-top:14px;font-size:12px;color:rgba(234,244,252,.86)}
+.field-label output{font-size:15px;font-variant-numeric:tabular-nums;color:#fff;text-shadow:0 0 14px rgba(var(--tint),.58)}
+.glass-range{height:24px;border-radius:12px;margin:8px 0 3px;border:1px solid rgba(255,255,255,.48);box-shadow:inset 0 2px 4px rgba(0,0,0,.5),0 3px 9px rgba(0,0,0,.26),0 0 14px rgba(var(--tint),.12);cursor:ew-resize}
+.range-clarity{background:linear-gradient(90deg,#f6fbff 0%,rgba(224,238,249,.94) 15%,rgba(var(--tint),.5) 52%,rgba(var(--tint),.13) 100%)}
+.range-highlight{background:linear-gradient(90deg,#0b1015 0%,rgba(var(--tint),.22) 34%,rgba(var(--tint),.72) 70%,#ffffff 100%)}
+.glass-range::-webkit-slider-thumb{width:32px;height:32px;border-width:2px;box-shadow:0 4px 12px rgba(0,0,0,.6),0 0 0 4px rgba(255,255,255,.10),inset 0 3px 3px rgba(255,255,255,.9)}
+.glass-range::-moz-range-thumb{width:30px;height:30px;border:2px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,.6),0 0 0 4px rgba(255,255,255,.10)}
+.range-ends{font-size:10.5px;color:rgba(231,243,252,.6);margin-top:6px;letter-spacing:.02em}
+.toggle-row{margin-top:14px}
+
+/* 详细信息：去掉大标题/文件名，只留三色直方图与元信息。 */
+.viewer-panel .sheet-head.info-head{min-height:38px;margin-bottom:8px;align-items:center}
+.viewer-panel .info-head .eyebrow{font-size:10px;letter-spacing:.15em;color:rgba(222,238,250,.72)}
+.hist-card{padding:10px 12px 8px;margin-bottom:11px}
+.hist-head{min-height:18px;margin-bottom:6px;display:flex;align-items:center;justify-content:space-between;font-size:10.5px}
+.hist-head b{font-weight:600;letter-spacing:.08em;color:rgba(238,247,254,.86)}
+.hist-legend{display:inline-flex;align-items:center;gap:9px;margin-left:auto;font-size:10px;font-weight:650;letter-spacing:.02em}
+.hist-legend span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.hist-legend i{display:inline-block;width:13px;height:3px;border-radius:2px;background:currentColor;box-shadow:0 0 7px currentColor}
+.hist-legend .r{color:#ff6178}.hist-legend .g{color:#39e39a}.hist-legend .b{color:#58b1ff}
+#histogram{height:112px}
+.hist-axis{margin-top:3px;font-size:9.5px;color:rgba(220,237,249,.50)}
+.viewer-panel .info-row:last-child{border-bottom:0}
+
+/* 极简批注：没有大标题、没有“我的批注”、没有“修改批注”按钮。点文字就能写，停顿自动保存。 */
+.viewer-view.has-panel.panel-note-view{--dock-h:min(35vh,300px)}
+.viewer-view.has-panel.panel-note-empty{--dock-h:min(34vh,286px)}
+.viewer-view.has-panel.panel-note-edit{--dock-h:min(35vh,300px)}
+.viewer-docked .note-sheet.simple-note{
+  --dock-h:min(35vh,300px);
+  padding:9px 20px max(14px,env(safe-area-inset-bottom));
+  border-radius:30px 30px 0 0;
+  background:linear-gradient(165deg,rgba(51,67,82,.97) 0%,rgba(23,35,47,.985) 38%,rgba(10,18,26,.995) 100%);
+  box-shadow:0 -14px 38px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.55);
+  overflow:hidden;
+}
+.simple-note .sheet-handle{margin:0 auto 11px;cursor:grab}
+.simple-note-input{
+  display:block;width:100%;height:154px;min-height:0;resize:none;outline:0;
+  border:1px solid rgba(var(--tint),.24);border-radius:20px;
+  padding:15px 16px;background:rgba(5,11,17,.46);color:#f4f9fd;
+  font-family:"Noto Sans SC","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;
+  font-size:20px;line-height:1.74;letter-spacing:.035em;font-weight:500;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),inset 0 4px 18px rgba(0,0,0,.26);
+  user-select:text;-webkit-user-select:text;touch-action:pan-y;
+  transition:border-color .18s ease,box-shadow .18s ease,background .18s ease;
+  caret-color:rgba(var(--tint),1);
+}
+.simple-note-input::placeholder{color:rgba(214,231,244,.46);font-weight:400}
+.simple-note-input:focus{border-color:rgba(var(--tint),.62);background:rgba(4,10,16,.58);box-shadow:inset 0 4px 18px rgba(0,0,0,.28),0 0 0 3px rgba(var(--tint),.09)}
+.simple-note-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px;padding:0 2px;font-size:10.5px;line-height:1.45;color:rgba(220,237,249,.52)}
+#noteHint{display:inline-flex;align-items:center;gap:6px;min-width:0}
+#noteHint::before{content:"";width:4px;height:4px;border-radius:50%;background:rgba(var(--tint),.86);flex:none;box-shadow:0 0 6px rgba(var(--tint),.55)}
+#noteCount{font:600 10px/1.4 Georgia,serif;letter-spacing:.04em;flex:none;font-variant-numeric:tabular-nums}
+.simple-note-gate{
+  display:flex;align-items:center;justify-content:center;gap:9px;min-height:118px;padding:16px 12px;
+  border:1px dashed rgba(var(--tint),.34);border-radius:20px;background:rgba(5,11,17,.32);
+  color:rgba(231,242,251,.76);font-size:13px;line-height:1.65;text-align:center;
+}
+.simple-note-gate b{color:#fff;font-weight:650}
+@media (max-height:720px){
+  .viewer-view.has-panel.panel-note-view,.viewer-view.has-panel.panel-note-empty,.viewer-view.has-panel.panel-note-edit{--dock-h:min(37vh,286px)}
+  .simple-note-input{height:128px;padding:12px 14px;font-size:18px}
+}

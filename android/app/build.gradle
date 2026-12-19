@@ -1,0 +1,75 @@
+plugins {
+    id 'com.android.application'
+}
+
+def signingFile = rootProject.file('keystore.properties')
+def signingProps = new Properties()
+if (signingFile.exists()) {
+    signingFile.withInputStream { signingProps.load(it) }
+}
+
+android {
+    namespace 'com.xianying.darkroom'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.xianying.darkroom'
+        minSdk 26
+        targetSdk 34
+        versionCode 111
+        versionName '0.11.1'
+        resConfigs 'zh', 'en'
+    }
+
+    signingConfigs {
+        release {
+            if (signingFile.exists()) {
+                storeFile rootProject.file(signingProps['storeFile'])
+                storePassword signingProps['storePassword']
+                keyAlias signingProps['keyAlias']
+                keyPassword signingProps['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+        }
+        release {
+            minifyEnabled false
+            shrinkResources false
+            signingConfig signingFile.exists() ? signingConfigs.release : signingConfigs.debug
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs += [layout.buildDirectory.dir('generated/xianyingAssets')]
+        }
+    }
+}
+
+def webRoot = rootProject.file('..')
+def syncWebAssets = tasks.register('syncWebAssets', Sync) {
+    from(webRoot) {
+        include 'index.html', 'manifest.webmanifest', 'sw.js'
+        include 'css/**', 'js/**', 'assets/demo/**', 'icons/icon.svg'
+    }
+    into(layout.buildDirectory.dir('generated/xianyingAssets/www'))
+}
+
+tasks.named('preBuild') {
+    dependsOn(syncWebAssets)
+}

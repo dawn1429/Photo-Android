@@ -1,0 +1,278 @@
+/* Photo v0.10.5 · 丝滑弹层 / 抽屉 / 抽片详情与批注坞 / 导入占位动画
+   只动 transform / opacity（抽片照片区用 top/bottom/padding 平滑让位），不引入高斯模糊或阴影。 */
+
+/* 片单：缩略图生成中先显示静态玻璃占位 + 一道轻扫光，绝不等同于空白。 */
+.tile.pending{background:linear-gradient(145deg,rgba(var(--tint),.15),rgba(var(--tint),.045));overflow:hidden}
+.tile.pending::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(105deg,transparent 25%,rgba(var(--tint),.20) 48%,transparent 72%);transform:translate3d(-100%,0,0);animation:tileSweep 1.15s cubic-bezier(.4,0,.6,1) infinite;will-change:transform}
+.tile.pending img{opacity:0}
+.tile.pending::after{display:none}
+@keyframes tileSweep{0%{transform:translate3d(-100%,0,0)}100%{transform:translate3d(100%,0,0)}}
+
+/* 旧版遗留的不支持格式（如 DNG）：不再永久占位转圈，给出可识别、可删除的静态卡片。 */
+.tile.unsupported{background:linear-gradient(150deg,rgba(var(--tint),.12),rgba(var(--tint),.035));border-style:dashed;border-color:rgba(var(--tint),.3)}
+.tile.unsupported::before,.tile.unsupported::after{display:none!important}
+.tile-unsupported{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:rgba(226,240,250,.64);text-align:center;padding:6px}
+.tile-unsupported .ic{width:24px;height:24px;opacity:.58;margin-bottom:2px}
+.tile-unsupported b{font-size:11px;font-weight:640;letter-spacing:.04em;color:rgba(236,246,253,.82)}
+.tile-unsupported small{font-size:8.5px;font-weight:600;letter-spacing:.12em;color:rgba(224,238,249,.46)}
+.viewer-unsupported{position:absolute;left:24px;right:24px;top:50%;transform:translateY(-50%);z-index:5;display:flex;flex-direction:column;align-items:center;text-align:center;padding:26px 20px;border-radius:26px;background:rgba(var(--tint),.06);border:1px dashed rgba(var(--tint),.26)}
+.viewer-unsupported-ic{width:68px;height:68px;border-radius:50%;display:grid;place-items:center;margin-bottom:12px;background:rgba(var(--tint),.09);border:1px solid rgba(var(--tint),.24);color:rgba(236,247,254,.8)}
+.viewer-unsupported-ic .ic{width:28px;height:28px}
+.viewer-unsupported strong{display:block;font-size:18px;font-weight:680;color:#f1f8fd;letter-spacing:.03em;margin-bottom:8px}
+.viewer-unsupported p{margin:0;font-size:12.5px;line-height:1.8;color:rgba(223,237,248,.64)}
+html.native-android .viewer-unsupported{background:#111f2d;border-color:rgba(var(--tint),.24)}
+
+/* 侧栏品牌标志与手机桌面使用同一枚银蓝光圈：SVG 显式 512×512，圆角方标完整显示，不做 cover 放大裁切。 */
+.drawer-brand .brand-orb{width:48px;height:48px;border-radius:12px;overflow:hidden;padding:0;background:transparent;border:0;box-shadow:none!important}
+.drawer-brand .brand-orb .brand-logo{display:block;width:48px;height:48px;object-fit:contain;border-radius:12px}
+
+/* 遮罩：统一淡入淡出。 */
+.scrim,.sheet-scrim,.modal-layer{animation:overlayScrimIn .28s ease both}
+.scrim.is-closing,.sheet-layer.is-closing>.sheet-scrim,.appearance-layer.is-closing>.sheet-scrim,.modal-layer.is-closing{animation:overlayScrimOut .22s ease both;pointer-events:none}
+@keyframes overlayScrimIn{from{opacity:0}to{opacity:1}}
+@keyframes overlayScrimOut{from{opacity:1}to{opacity:0}}
+
+/* 侧栏：柔顺长尾滑入、稍快滑出；关闭结束才移除节点。 */
+.drawer{animation:drawerSlideIn .38s cubic-bezier(.16,1,.3,1) both;will-change:transform;touch-action:pan-y}
+.drawer.is-closing{animation:drawerSlideOut .28s cubic-bezier(.4,0,.25,1) both;pointer-events:none;will-change:transform}
+@keyframes drawerSlideIn{from{transform:translate3d(-103%,0,0)}to{transform:translate3d(0,0,0)}}
+@keyframes drawerSlideOut{from{transform:translate3d(var(--drawer-dx,0px),0,0)}to{transform:translate3d(-103%,0,0)}}
+
+/* 底部弹层（分类/批量/分组/外观/图源）：入场像被轻轻托起，退场加速收回。 */
+.sheet-layer>.sheet,.appearance-layer>.sheet{animation:sheetPanelIn .4s cubic-bezier(.16,1,.3,1) both;will-change:transform,opacity}
+.sheet-layer.is-closing>.sheet,.appearance-layer.is-closing>.sheet{animation:sheetPanelOut .24s cubic-bezier(.36,0,.72,.28) both;pointer-events:none}
+@keyframes sheetPanelIn{
+  0%{opacity:0;transform:translate3d(0,52px,0) scale(.982)}
+  62%{opacity:1}
+  100%{opacity:1;transform:translate3d(0,0,0) scale(1)}
+}
+@keyframes sheetPanelOut{
+  0%{opacity:1;transform:translate3d(0,0,0) scale(1)}
+  100%{opacity:0;transform:translate3d(0,104%,0) scale(.992)}
+}
+
+/* 居中确认 / 分组对话框：背景淡入，卡片由略小上浮到原位；关闭时反向收缩。 */
+.modal-layer{animation:overlayScrimIn .24s ease both;will-change:opacity}
+.modal-layer .modal-card{animation:modalCardIn .36s cubic-bezier(.16,1,.3,1) both;will-change:transform,opacity}
+.modal-layer.is-closing .modal-card{animation:modalCardOut .2s cubic-bezier(.36,0,.72,.28) both}
+@keyframes modalCardIn{
+  0%{opacity:0;transform:translate3d(0,14px,0) scale(.92)}
+  62%{opacity:1}
+  100%{opacity:1;transform:translate3d(0,0,0) scale(1)}
+}
+@keyframes modalCardOut{
+  0%{opacity:1;transform:translate3d(0,0,0) scale(1)}
+  100%{opacity:0;transform:translate3d(0,10px,0) scale(.94)}
+}
+
+/* 抽片：上滑详情 / 下滑批注 —— 照片平滑让位，面板从下方柔和托起；关闭时反向回弹。 */
+.viewer-view .viewer-stage{transition:top .34s cubic-bezier(.16,1,.3,1),bottom .34s cubic-bezier(.16,1,.3,1),padding .34s cubic-bezier(.16,1,.3,1)}
+.viewer-view.has-panel .viewer-stage{animation:viewerStageDock .38s cubic-bezier(.16,1,.3,1)!important}
+@keyframes viewerStageDock{
+  0%{top:0;bottom:0;padding:82px 0 112px}
+  100%{top:74px;bottom:calc(var(--dock-h) + 8px);padding:0}
+}
+.viewer-docked .viewer-panel{animation:viewerPanelUp .4s cubic-bezier(.16,1,.3,1);will-change:transform,opacity}
+@keyframes viewerPanelUp{
+  0%{opacity:0;transform:translate3d(0,52px,0) scale(.982)}
+  60%{opacity:1}
+  100%{opacity:1;transform:translate3d(0,0,0) scale(1)}
+}
+.viewer-view.panel-closing .viewer-docked{pointer-events:none}
+.viewer-view.panel-closing .viewer-docked .viewer-panel{animation:viewerPanelDown .25s cubic-bezier(.36,0,.72,.28) both;will-change:transform,opacity}
+@keyframes viewerPanelDown{
+  0%{opacity:1;transform:translate3d(0,0,0) scale(1)}
+  100%{opacity:0;transform:translate3d(0,104%,0) scale(.992)}
+}
+.viewer-view.panel-closing .viewer-stage{animation:none!important;top:0;bottom:0;padding:82px 0 112px;transition:top .28s cubic-bezier(.32,.72,.24,1),bottom .28s cubic-bezier(.32,.72,.24,1),padding .28s cubic-bezier(.32,.72,.24,1)}
+.viewer-view .viewer-stage img{border-radius:0;transition:border-radius .3s cubic-bezier(.16,1,.3,1)}
+.viewer-view.has-panel .viewer-stage img{border-radius:7px}
+.viewer-view.panel-closing .viewer-stage img{border-radius:0}
+.viewer-view:not(.has-panel)::after{transition:opacity .3s ease}
+
+/* 减少动态偏好：沿用浏览器/系统设置，只保留极短淡入，不执行位移动画。 */
+@media (prefers-reduced-motion:reduce){
+  .tile.pending::before{animation:none;display:none}
+  .drawer,.drawer.is-closing,.sheet-layer>.sheet,.appearance-layer>.sheet,.sheet-layer.is-closing>.sheet,.appearance-layer.is-closing>.sheet,.modal-layer,.modal-layer .modal-card,.modal-layer.is-closing .modal-card,.viewer-docked .viewer-panel,.viewer-view.panel-closing .viewer-docked .viewer-panel,.viewer-view.has-panel .viewer-stage{animation-duration:.01ms!important;animation-iteration-count:1!important}
+  .viewer-view .viewer-stage,.viewer-view .viewer-stage img{transition-duration:.01ms!important}
+}
+
+/* ───────── v0.10.8 全局动效层：页面转场、底部图标弹动、按压反馈、卡片/缩略图淡入与抽屉内容错峰 ───────── */
+/* 切换片单/抽片/推荐时新页面柔和上浮淡入；同一页内的局部更新不触发。 */
+.view.view-enter{animation:viewEnterSoft .36s cubic-bezier(.16,1,.3,1) both!important;will-change:transform,opacity}
+@keyframes viewEnterSoft{0%{opacity:.32;transform:translate3d(0,10px,0) scale(.992)}100%{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+.view.view-enter ~ .dock{animation:dockIn .42s cubic-bezier(.16,1,.3,1)!important}
+
+/* 底部三个图标：切换时图标轻轻弹起，按下有回弹反馈。 */
+.dock-btn{transition:transform .22s cubic-bezier(.2,.8,.2,1),color .22s ease,background-color .24s ease,border-color .24s ease!important}
+.dock-btn .ic{transition:transform .24s cubic-bezier(.2,.9,.25,1.2)!important}
+.dock-btn.active .ic{animation:dockIconPop .4s cubic-bezier(.2,.9,.25,1.25) both}
+.dock-btn:active{transform:scale(.86)!important}
+.dock-btn:active .ic{transform:scale(.84)!important}
+@keyframes dockIconPop{0%{transform:scale(.8) translateY(2px)}58%{transform:scale(1.13) translateY(-1.5px)}100%{transform:scale(1) translateY(0)}}
+
+/* 触控反馈：按钮/角标/胶囊/色卡按下缩小回弹，抬起恢复；全部为 GPU transform/opacity 与颜色过渡。 */
+.round-btn,.viewer-corner,.select-pill,.select-action,.soft-btn,.solid-btn,.group-tool,.group-new-btn,.source-chip,.tone-card,.home-dot,.import-primary,.clear-btn,.sheet-close,.heart-btn{
+  transition:transform .18s cubic-bezier(.2,.8,.2,1),background-color .22s ease,color .22s ease,border-color .22s ease,opacity .2s ease!important;
+}
+.round-btn:active,.viewer-corner:active,.select-pill:active,.select-action:active,.soft-btn:active,.solid-btn:active,.group-tool:active,.group-new-btn:active,.source-chip:active,.tone-card:active,.home-dot:active,.import-primary:active,.clear-btn:active,.sheet-close:active,.heart-btn:active{
+  transform:scale(.92)!important;
+}
+.select-action:active{background:rgba(var(--tint),.18)!important}
+.solid-btn.primary:active,.solid-btn.import-primary:active{transform:scale(.965)!important}
+
+/* 片单/推荐卡片：轻按回弹，缩略图就绪时从占位柔和淡入；不再“啪”地跳出。 */
+.tile,.rec-card{transition:transform .17s cubic-bezier(.2,.8,.2,1),opacity .2s ease,border-color .22s ease!important}
+.tile:active,.rec-card:active{transform:scale(.955)!important}
+.tile img,.rec-card img{opacity:1;transition:opacity .26s ease,transform .2s ease!important}
+.tile img.thumb-pending{opacity:0}
+.tile.selectable img,.rec-card.selectable img{transition:transform .26s cubic-bezier(.2,.8,.2,1),opacity .22s ease!important}
+
+/* 搜索框：聚焦时边框与底色渐变，而不是只换一圈被安卓轻量模式去掉的阴影。 */
+.search-bar{transition:border-color .24s ease,background-color .24s ease!important}
+.search-bar:focus-within{border-color:rgba(var(--tint),.58)!important;background-color:rgba(var(--tint),.12)!important}
+
+/* 抽屉内容依次上浮，避免抽屉本身滑入后内容僵直地停在那里。 */
+.drawer .drawer-brand{animation:uiRiseIn .36s cubic-bezier(.16,1,.3,1) both}
+.drawer .import-primary{animation:uiRiseIn .4s .035s cubic-bezier(.16,1,.3,1) both}
+.drawer .drawer-privacy{animation:uiFadeIn .34s .07s ease both}
+.drawer .drawer-scroll{animation:uiRiseIn .42s .055s cubic-bezier(.16,1,.3,1) both}
+.drawer .drawer-bottom{animation:uiFadeIn .4s .1s ease both}
+@keyframes uiRiseIn{0%{opacity:0;transform:translate3d(0,10px,0)}100%{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes uiFadeIn{from{opacity:0}to{opacity:1}}
+
+/* 底部面板/外观面板/确认弹窗内部子项轻微错峰，层次更柔和。 */
+.sheet-layer>.sheet>*,.appearance-layer>.sheet>*{animation:uiRiseIn .34s cubic-bezier(.16,1,.3,1) both}
+.sheet-layer>.sheet>*:nth-child(2),.appearance-layer>.sheet>*:nth-child(2){animation-delay:.025s}
+.sheet-layer>.sheet>*:nth-child(3),.appearance-layer>.sheet>*:nth-child(3){animation-delay:.05s}
+.sheet-layer>.sheet>*:nth-child(4),.appearance-layer>.sheet>*:nth-child(4){animation-delay:.075s}
+.sheet-layer>.sheet>*:nth-child(n+5),.appearance-layer>.sheet>*:nth-child(n+5){animation-delay:.095s}
+.modal-layer .modal-card>*{animation:uiRiseIn .32s cubic-bezier(.16,1,.3,1) both}
+.modal-layer .modal-card>*:nth-child(2){animation-delay:.03s}
+.modal-layer .modal-card>*:nth-child(3){animation-delay:.055s}
+.modal-layer .modal-card>*:nth-child(4){animation-delay:.075s}
+.modal-layer .modal-card>*:nth-child(n+5){animation-delay:.095s}
+
+/* 选中圆点/勾选框切换时轻弹。 */
+.select-badge{transition:background-color .2s ease,transform .22s cubic-bezier(.2,.9,.25,1.25),border-color .2s ease!important}
+.tile.selected .select-badge,.rec-card.selected .select-badge{transform:scale(1.06)!important}
+
+/* 外观色卡/开关/滑块的拖动反馈。 */
+.glass-range{transition:filter .18s ease,transform .18s ease!important}
+.glass-range:active{transform:scaleY(1.08)!important}
+.switch,.tone-card,.group-pick-row,.pick-box{transition:transform .18s ease,background-color .22s ease,border-color .22s ease,color .22s ease!important}
+.group-pick-row:active{transform:scale(.985)!important}
+
+/* 减少动态：保留极短淡入，不执行位移/弹跳/错峰延迟。 */
+@media (prefers-reduced-motion:reduce){
+  .view.view-enter,.view.view-enter ~ .dock,.dock-btn.active .ic,.drawer .drawer-brand,.drawer .import-primary,.drawer .drawer-scroll,.drawer .drawer-bottom,.drawer .drawer-privacy,.sheet-layer>.sheet>*,.appearance-layer>.sheet>*,.modal-layer .modal-card>*{animation:none!important}
+  .round-btn,.viewer-corner,.select-pill,.select-action,.soft-btn,.solid-btn,.group-tool,.group-new-btn,.source-chip,.tone-card,.home-dot,.import-primary,.clear-btn,.sheet-close,.heart-btn,.dock-btn,.dock-btn .ic,.tile,.rec-card,.tile img,.rec-card img,.search-bar,.glass-range,.select-badge,.switch,.pick-box{transition-duration:.01ms!important}
+}
+
+/* ───────── v0.10.8 横屏跟随：手机横放时应用占满整个横屏视口，不再缩成居中 430px 竖长条 ───────── */
+@media (orientation:landscape) and (max-height:520px){
+  body{display:block!important;background:#05090d!important;overflow:hidden}
+  .phone{width:100vw!important;max-width:none!important;height:100dvh!important;margin:0!important;border-radius:0!important;box-shadow:none!important}
+  .lib-top{padding-top:max(9px,env(safe-area-inset-top));padding-bottom:7px;padding-left:22px;padding-right:22px}
+  .search-bar{height:42px;border-radius:21px}
+  .photo-grid{gap:7px}
+  .photo-grid.cols-3{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .photo-grid.cols-4,.photo-grid.cols-5{gap:6px}
+  .lib-top+.photo-grid,.library-view>.photo-grid{padding-left:16px;padding-right:16px}
+
+  .disc-scroll{padding:max(12px,env(safe-area-inset-top)) 20px 88px}
+  .disc-head{margin-bottom:8px}
+  .disc-head h1{font-size:29px}
+  .disc-head p{margin-top:3px;font-size:11.5px}
+  .rec-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+
+  .viewer-stage{padding:54px 14px 72px}
+  .viewer-view.has-panel .viewer-stage{top:50px;bottom:calc(var(--dock-h) + 6px);padding:0 14px;animation:viewerStageDockLand .38s cubic-bezier(.16,1,.3,1)!important}
+  @keyframes viewerStageDockLand{0%{top:0;bottom:0;padding:54px 14px 72px}100%{top:50px;bottom:calc(var(--dock-h) + 6px);padding:0 14px}}
+  .viewer-view.panel-closing .viewer-stage{animation:none!important;top:0;bottom:0;padding:54px 14px 72px}
+  .viewer-top{top:max(8px,env(safe-area-inset-top));padding:0 16px}
+  .viewer-top .round-btn{width:40px;height:40px}
+  .viewer-count{padding:7px 13px;font-size:10.5px}
+  .viewer-hint{display:none!important}
+  .viewer-corner{bottom:max(10px,env(safe-area-inset-bottom));width:42px;height:42px}
+  .viewer-corner.trash{left:16px}.viewer-corner.add{right:16px}
+  .dock{bottom:max(7px,env(safe-area-inset-bottom));padding:4px 6px;gap:4px}
+  .dock-btn{width:48px;height:40px;border-radius:20px}
+  .dock-btn.active{width:52px}
+  .dock-btn .ic{width:22px;height:22px}
+
+  .viewer-view.has-panel.panel-info,.viewer-view.has-panel.panel-note-view,.viewer-view.has-panel.panel-note-empty,.viewer-view.has-panel.panel-note-edit{--dock-h:min(62vh,224px)}
+  .viewer-docked .viewer-panel{padding:6px 20px max(9px,env(safe-area-inset-bottom));border-radius:24px 24px 0 0}
+  .viewer-docked .sheet-gesture-tip{display:none}
+  .viewer-docked .sheet-head{margin-bottom:5px}
+  .viewer-docked .hist-card{margin-bottom:6px;padding:6px 10px 5px}
+  #viewerHistogram{height:42px}
+  .viewer-docked .info-card{margin-bottom:6px}
+  .viewer-docked .info-row{padding:8px 12px}
+  .viewer-docked .note-sheet.simple-note{padding:6px 18px max(8px,env(safe-area-inset-bottom))}
+  .simple-note .sheet-handle{margin-bottom:5px}
+  .simple-note-input{height:84px;padding:10px 12px;font-size:16px;line-height:1.55}
+  .simple-note-foot{margin-top:4px}
+
+  .drawer{width:min(360px,46vw);padding:max(16px,env(safe-area-inset-top)) 20px max(12px,env(safe-area-inset-bottom));border-radius:0 26px 26px 0}
+  .drawer-brand{margin:0 2px 12px;gap:11px}
+  .drawer-brand h2{font-size:25px}
+  .drawer-brand small{margin-top:2px}
+  .drawer .brand-orb{width:42px!important;height:42px!important}
+  .drawer .brand-orb .brand-logo{width:42px!important;height:42px!important}
+  .import-primary{min-height:46px;height:46px}
+  .drawer-privacy{margin-top:5px;margin-bottom:7px}
+  .drawer .drawer-rule{margin:7px 4px 4px}
+  .groups-head{margin-top:8px}
+  .drawer-foot{margin-top:5px}
+  .home-dot{width:44px;height:44px}
+
+  .sheet-layer>.sheet,.appearance-layer>.sheet{max-height:95vh;padding-top:7px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+  .appearance-layer .sheet{max-height:95vh}
+  .modal-layer{padding:18px}
+  .modal-card{padding:18px 22px 16px;max-width:390px;border-radius:25px}
+  .modal-card .modal-ic{width:44px;height:44px;margin-bottom:8px}
+  .modal-card h3{font-size:18px;margin-bottom:5px}
+  .modal-card p{font-size:12px;line-height:1.6;margin-bottom:12px}
+  .select-bar{bottom:max(8px,env(safe-area-inset-bottom));padding:6px;border-radius:24px}
+  .select-action{min-height:46px;border-radius:19px}
+  .group-dialog-layer .modal-card{padding-top:20px}
+}
+
+/* ───────── v0.11 专业摄影直方图 ───────── */
+.hist-card{padding:11px 13px 10px;border-radius:21px;margin:0 0 10px;background:linear-gradient(165deg,rgba(8,15,23,.76),rgba(4,9,15,.58));border:1px solid rgba(var(--tint),.22)}
+.hist-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:8px}
+.hist-title{display:flex;flex-direction:column;gap:2px;flex:none}
+.hist-title strong{font-size:11.5px;line-height:1.25;font-weight:680;letter-spacing:.12em;color:rgba(238,247,254,.9)}
+.hist-title small{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-size:7px;line-height:1.3;font-weight:520;letter-spacing:.075em;color:rgba(205,226,243,.42);white-space:nowrap}
+.hist-legend{display:inline-flex;align-items:center;gap:8px;margin-left:auto;padding-top:1px;font-size:9.5px;font-weight:650;letter-spacing:.01em}
+.hist-legend span{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.hist-legend i{display:inline-block;width:10px;height:2.5px;border-radius:2px;background:currentColor}
+.hist-legend .lum{color:#e8f2fa}.hist-legend .r{color:#ff617b}.hist-legend .g{color:#3ae197}.hist-legend .b{color:#59b0ff}
+.hist-plot{position:relative;line-height:0}
+#viewerHistogram{display:block;width:100%;height:auto;aspect-ratio:1360/360;border-radius:10px;background:linear-gradient(180deg,rgba(3,8,14,.5),rgba(2,6,10,.72));border:1px solid rgba(var(--tint),.13);box-sizing:border-box}
+.hist-clip{position:absolute;top:5px;z-index:2;display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 6px;border-radius:9px;font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-size:8px;line-height:1;font-weight:650;letter-spacing:.01em;color:rgba(213,230,244,.42);background:rgba(4,10,16,.58);border:1px solid rgba(var(--tint),.13);pointer-events:auto;transition:color .2s ease,border-color .2s ease,background-color .2s ease}
+.hist-clip.shadow{left:7px}.hist-clip.highlight{right:7px}
+.hist-clip .clip-tri{display:block;width:0;height:0;border-top:3.5px solid transparent;border-bottom:3.5px solid transparent}
+.hist-clip.shadow .clip-tri{border-right:5.5px solid currentColor}
+.hist-clip.highlight .clip-tri{border-left:5.5px solid currentColor}
+.hist-clip.warn{color:#ffd166;border-color:rgba(255,209,102,.38);background:rgba(56,39,6,.68)}
+.hist-clip.alert{color:#ff8495;border-color:rgba(255,132,149,.46);background:rgba(63,10,20,.72)}
+.hist-axis{display:flex;justify-content:space-between;line-height:1.2;margin:5px 3px 0;font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-size:8px;letter-spacing:.01em;color:rgba(215,232,246,.46)}
+.hist-stats{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-top:7px;padding-top:6px;border-top:1px solid rgba(var(--tint),.1);font-size:9px;line-height:1.2;letter-spacing:.01em;color:rgba(213,231,246,.56)}
+.hist-stats span{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.hist-stats b{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-weight:650;font-size:9.5px;color:rgba(241,248,254,.92);letter-spacing:0}
+.hs-dot{display:inline-block;width:5px;height:5px;border-radius:50%;flex:none}
+.hs-dot.lum{background:#e8f2fa}.hs-dot.low{background:#ffd166}.hs-dot.high{background:#ff8495}
+@media (orientation:landscape) and (max-height:520px){
+  .viewer-docked .hist-card{height:104px;padding:6px 10px 5px!important;margin-bottom:6px!important;overflow:hidden}
+  .hist-head{margin-bottom:3px!important}
+  .hist-title{flex-direction:row;align-items:baseline;gap:6px}
+  .hist-title small{display:inline;font-size:6.5px}
+  .hist-legend{gap:7px;font-size:8.5px}
+  .hist-plot{height:52px;overflow:hidden;border-radius:8px}
+  #viewerHistogram{height:52px!important;aspect-ratio:auto!important;border-radius:8px}
+  .hist-axis{margin-top:2px;font-size:7px}
+  .hist-stats{display:none}
+  .hist-clip{top:3px;height:15px;padding:0 5px;font-size:7px}
+}

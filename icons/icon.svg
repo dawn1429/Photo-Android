@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Photo 光圈标志">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1e3e5a"/>
+      <stop offset="0.52" stop-color="#0b1a2b"/>
+      <stop offset="1" stop-color="#040a11"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="24%" cy="13%" r="72%">
+      <stop offset="0" stop-color="#5b8cb0" stop-opacity="0.36"/>
+      <stop offset="1" stop-color="#5b8cb0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="lens" cx="30%" cy="24%" r="88%">
+      <stop offset="0" stop-color="#345c7d"/>
+      <stop offset="0.46" stop-color="#19364f"/>
+      <stop offset="1" stop-color="#0b1a2b"/>
+    </radialGradient>
+    <linearGradient id="silver" gradientUnits="userSpaceOnUse" x1="64" y1="64" x2="448" y2="448">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.45" stop-color="#e2eff9"/>
+      <stop offset="1" stop-color="#a6c1d6"/>
+    </linearGradient>
+    <clipPath id="ringClip"><circle cx="256" cy="256" r="180.0"/></clipPath>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="116" fill="url(#glow)"/>
+  <circle cx="256" cy="256" r="191.0" fill="none" stroke="#e1f2ff" stroke-opacity="0.16" stroke-width="5"/>
+  <circle cx="256" cy="256" r="191.0" fill="url(#lens)"/>
+  <g clip-path="url(#ringClip)" fill="none" stroke="url(#silver)" stroke-width="22.0" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M297.58,184.00 L400.90,362.92"/>
+      <path d="M214.42,184.00 L421.06,184.00"/>
+      <path d="M172.84,256.00 L276.16,77.08"/>
+      <path d="M214.42,328.00 L111.10,149.08"/>
+      <path d="M297.58,328.00 L90.94,328.00"/>
+      <path d="M339.16,256.00 L235.84,434.92"/>
+  </g>
+  <circle cx="256" cy="256" r="180.0" fill="none" stroke="url(#silver)" stroke-width="22.0"/>
+</svg>

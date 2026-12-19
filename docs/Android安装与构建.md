@@ -1,0 +1,262 @@
+# Photo Android APK · 安装与构建（v0.11.1）
+
+版本：`0.11.1`（versionCode `111`） · 包名：`com.xianying.darkroom` · 桌面名：**Photo（安卓版）**
+
+安装包：[`dist/Photo-v0.11.1-android.apk`](../dist/Photo-v0.11.1-android.apk)
+
+- 大小：1,250,511 字节（约 1.19 MB）
+- SHA-256：`f1f5b4e9e21f1680a2b72db374a757fff1ba6211df78495271b079f312c3b234`
+- 校验文件：[`dist/Photo-v0.11.1-android.sha256`](../dist/Photo-v0.11.1-android.sha256)
+- 签名：本地发布密钥 RSA 2048，APK Signature Scheme v2 验签通过，`zipalign -c 4` 通过；证书与旧版相同，可覆盖升级并保留数据
+- 系统要求：Android 8.0+（minSdk 26，targetSdk 34，compileSdk 35）
+
+## v0.11.1：侧边栏左滑关闭
+
+- 抽屉内明确向左滑（≥min(72px,28%宽度) 或快速左甩）跟手滑出并关闭；轻触/长按/右滑/小幅左移20px回弹不关闭；遮罩/返回键照常关闭。
+- `e2e_v0109.py` 更新通过；当前全量14个脚本通过。最新 APK 已构建验签；真机 v0.11.1 安装因设备锁屏未授权，已安装真机为 v0.11.0。详见 [`v0.11.1更新说明.md`](v0.11.1更新说明.md)。
+
+---
+
+v0.11.0 历史记录如下。
+
+## v0.11.0：专业摄影直方图
+
+- 抽片详情直方图升级为最长边768px采样、R/G/B各256档＋Rec.709亮度L独立256档；1360×360逻辑画布，四通道图例，四分位网格，暗部/高光裁切三角角标与百分比，平均亮度统计；桌面与横屏自动适配。
+- `e2e_hist_v0110.py` PASS 5 checks；当前全量14个脚本通过。**真机已安装 v0.11.0（versionCode 110，lastUpdateTime 2026-12-19 23:56:33）并实拍验证**：打开竖版公路晚霞 `FRAME 012 / 017` 上滑详情，四通道直方图、平均亮度 27.6%、暗部溢出 `<0.1%`、高光溢出 `0.0%` 均正常（`screenshots/real-v0110/01-real-histogram-info.png`）。详见 [`v0.11.0实现说明.md`](v0.11.0实现说明.md)。
+- 截图：`screenshots/hist-v0110/`。
+
+---
+
+v0.10.9 及更早记录如下。
+
+## v0.10.9：侧栏防误关、删除抽片说明条、连续色相条、全量回归
+
+- 真机已覆盖安装 v0.10.9（versionCode 109，lastUpdateTime 2026-12-19 23:36:28），片库/主题/通透度设置保留。
+- 侧栏打开后，内部点击/长按/左右滑动不再拖回或关闭，仅遮罩/返回/跳转入口收起；抽片说明条 `.viewer-hint` 已移除。
+- 外观四色卡合并为唯一 `#hueRange` 0–360° 连续光谱色条，HSL 生成同色系整套材质；实时预览、取消恢复、应用持久化；旧 silver/graphite/jade/amber 自动迁移到 210/222/152/32。真机启动后旧绿色主题显示 `149° · 碧玉青` 的连续色条界面，截图 `screenshots/real-v0109/01-library-migrated.png`。
+- 远端候选下载逐 URL 独立超时并继续回退；当前 v0.10.x 全量 13 个回归脚本全部通过，旧 v05–v07 为历史 UI 脚本不在当前验收。
+
+详见 [`v0.10.9实现说明.md`](v0.10.9实现说明.md)。
+
+---
+
+以下为 v0.10.8 历史记录。
+
+## v0.10.8：保存到系统相册、Logo 修正、全局动效、横屏跟随与双指旋转
+
+真机已安装 v0.10.8（versionCode 108，lastUpdateTime 2026-12-19 22:51:31），覆盖原 v0.10.7，片库与主题保留。
+
+- **侧栏 Logo**：修复 SVG 缺 width/height 导致 cover 放大裁切，以及默认 objectBoundingBox 渐变使纯水平切线消失的问题；改 `userSpaceOnUse` + 显式 512×512 + 48px 圆角方标。真机实拍 `/screenshots/real-v0108/drawer-logo-fixed.png` 为完整光圈。
+- **保存到本地**：`NativeBridge.saveImageToGallery(name,mime,base64)` 同步写入 MediaStore `Pictures/Photo`（Android 10+ 分区存储，无需权限）。真机在推荐抽片长按保存出 `Photo_Fine Art Photography - technique pho_20261219_225326.jpg`（417,961 字节、2560×1707 JPEG），`content query` 确认 `relative_path=Pictures/Photo/`。抽片长按本机照片只提示无需保存；片库多选新增第四项“保存到本地”，仅本机照片时置灰，混合选择只保存网络来源。真机截图 `/screenshots/real-v0108/local-multiselect-disabled.png`。
+- **全局动效**：页面淡入上浮、dock 图标弹动、按钮/卡片按压、缩略图淡入、搜索聚焦渐变、抽屉内容与弹层子项错峰；安卓轻量模式仅去模糊/阴影/持续光晕，保留 transform/opacity 动画。
+- **横屏跟随**：`android:screenOrientation="fullSensor"` + `onConfigurationChanged` 重排 WebView；横屏媒体查询取消 430px 手机框，应用铺满 844×390，抽片/抽屉/面板适配，片库横屏自动 5 列竖屏 3 列。自动验收 PASS。
+- **双指 90° 旋转**：累计夹角 >42° 且两指均更新后触发，支持顺/逆时针，每次手势一次；旋转持久化到 `item.rotation`，旋转后保持缩放/平移并重新适配边界。自动验收顺时针→缩放 1.5385×→重开仍 90°→逆时针回 0°→转回竖屏 3 列 PASS。
+- **验证**：`e2e_v0108.py` PASS 6、`e2e_orientation_v0108.py` PASS 6、`e2e_raw_v0107.py` PASS 4、`e2e_v0105.py` PASS 7、`e2e_android_v0104.py` PASS 10、`e2e_android_v0103.py` PASS 6、`e2e_v102.py` PASS 6、`e2e_v101.py` PASS 10、`e2e_v10.py` PASS 8、`e2e_v09.py` PASS 7、`e2e_v08.py` 5 项。
+- 实体机倾斜与真实双指旋转尚无法由 ADB 自动注入（需真实传感器/多指），代码/清单/视口自动验收已完成，待你实机体感确认。
+
+详见 [`v0.10.8实现说明.md`](v0.10.8实现说明.md)。
+
+---
+
+以下为 v0.10.7 的 RAW 支持记录（仍适用）。
+
+## v0.10.7：DNG 与常见 RAW 正式支持
+
+你要求“DNG 还是支持一下，毕竟 vivo 默认格式”，并追加“常见的几种 RAW 也支持一下”。v0.10.7 在 v0.10.5 真机版基础上直接加入：
+
+- **常规图片**：JPG/JPEG、PNG、WebP、GIF、BMP。
+- **RAW**：DNG、CR2、CR3、NEF/NRW、ARW、ORF、RAF、RW2。
+- 原生选择器 `EXTRA_MIME_TYPES`、扩展名识别、`sniffImageMime` 与网页 `accept` 同步加入 RAW；旧版 `dataURL → Blob` 与 Blob 记录水合会补 File 名以保留 `.dng` 等扩展名。
+- **真实 vivo DNG**：从手机 `/sdcard/DCIM/Camera/IMG_20260222_172914.dng` 拉取 25,191,896 字节样本分析：4096×3072、16-bit、未压缩 RGGB Bayer、无任何内嵌 JPEG。`js/media.js` 新增 TIFF/DNG 解析与轻量显影（BlackLevel/WhiteLevel、DefaultCrop、Bayer 2×2、逆 ColorMatrix1、D50→D65、sRGB LUT、自动曝光），输出 2040×1528 JPEG 显示预览与 720×540 缩略图，原 DNG Blob 不变。桌面 Chrome 手机视口实测 **392ms** 生成缩略图。
+- **通用 RAW**：扫描并结构校验最大内嵌 JPEG 预览（SOF 宽高、SOS 熵编码、EOI），作为缩略图/显示图来源；不进行完整 RAW 显影。若某 RAW 没有 JPEG 预览（部分压缩 DNG/CR3 变体）则明确显示“无法预览”卡片与说明，可删除。
+- 修复 v0.10.6 的旧错误记录：对 RAW 曾写入的 `mediaError:'unsupported'` 在启动时清除并重试；HEIC/TIFF 等仍不支持并保持明确降级。
+- 自动验收：`python tools/e2e_raw_v0107.py` **PASS 4 checks**（真实 vivo DNG 显影 2040×1528、CR2 容器内嵌 1200×800 JPEG 预览、Blob 入库、原文件保留）；`e2e_v0105.py` PASS 7、`e2e_android_v0104.py` PASS 10。
+- **真机安装状态**：手机当前仍是 v0.10.5。v0.10.7 正式包已推过多次 `adb install -r`，但手机处于锁屏休眠，安装器返回 `User rejected permissions`（未完成授权）；请在解锁并唤醒屏幕后点开 APK 或重跑安装命令，在手机上完成 vivo 账号验证。安装后启动，原 3 个旧 DNG 空白会自动变成真实缩略图与 2040×1528 抽片预览。
+
+完整技术说明见 [`v0.10.7 RAW支持说明.md`](v0.10.7%20RAW支持说明.md)。
+
+---
+
+以下为 v0.10.6 的历史记录（已被 v0.10.7 的 RAW 支持取代）。
+
+## v0.10.6：v0.10.5 真机实测与旧 DNG 占位修复
+
+v0.10.5 已通过手机端 vivo 账号授权完成覆盖安装（versionCode 105，lastUpdateTime 2026-12-19 21:30:18，firstInstallTime 仍为 20:35:56），并做了以下真机验证：
+
+- 原片库 18 张保留，启动加载成功，无崩溃；15 张正常显示缩略图，3 张长时间空白。
+- 点开空白项进入抽片，显示 `IMG_20260222_172914.dng` 与破图图标，确认是旧版 `image/*` 导入的 DNG RAW；WebView 158 无法解码。旧版后台生成失败后没有落盘错误状态，导致新版本永久占位。
+- 真机侧栏：新银蓝光圈 Logo 清晰，分类「全部 18／未分组 15／收藏 0」，用户分组「你好 3」，没有“待批注/已批注”。[真机侧栏截图](../screenshots/real-v0105/v0105-07-drawer-open.png)
+- 根界面左侧边缘内滑（被系统识别为返回）：仅 Toast「再滑一次返回退出 Photo」，不清数据也不误退。
+- 真机抽片：点未分组中一张已支持照片，`FRAME 001 / 015`；用 ADB 160px 物理横滑（约 49 CSS px）后 450ms 截图已是下一张完整照片 `FRAME 002 / 015`。[滑动前](../screenshots/real-v0105/v0105-09-viewer-before-swipe.png) ｜ [滑动后](../screenshots/real-v0105/v0105-10-viewer-after-swipe.png)
+- 真机上滑详情：照片完整显示在上方，下方 RGB 三色直方图、来源、分组「未分组」正常；无模糊暗幕。[真机详情坞](../screenshots/real-v0105/v0105-11-info-dock-real.png)
+
+据此 v0.10.6 修复：
+
+- `pumpThumbQueue` 生成失败时持久标记 `mediaError:'unsupported'`；`enhanceMissingMedia` 不再对失败项无限重试。
+- 片单旧不支持记录渲染为静态虚线卡片「不支持 + 扩展名（如 DNG）」，不再占位扫光；新导入仍只接受 JPG/PNG/WebP/GIF/BMP。
+- 抽片遇到这类旧记录显示说明卡“不支持 DNG，可点垃圾桶删除”，隐藏破图 `<img>`；切到下一张支持照片时原位恢复图片。删除旧记录走原有确认逻辑。
+- 自动验收 `e2e_v0105.py` 注入旧 DNG Blob，验证 `mediaError=unsupported`、无 thumb/display、瓦片文案和抽片说明；现 **PASS 7 checks**。
+
+v0.10.6 正式 APK 已构建、验签并推送到手机；vivo 安装器再次要求手机端 vivo 账号密码授权，当前等待你在手机上确认。v0.10.6 真机安装后的最终截图/拖放日志待补。
+
+---
+
+以下为 v0.10.5 的安装与实现记录（仍适用）。
+
+## 安装升级与 vivo 账号授权说明
+
+### v0.10.5 当时的安装受阻记录（历史；后来你已完成授权，v0.10.6 又进入同一验证页）
+
+已成功连接并授权一台 vivo 设备：
+
+- 序列号：`10ADC639SD002E5`，型号 `V2309A`（系统属性 `vivo / PD2309`），Android `17`，Funtouch `17.0`，屏幕 1260×2800
+- System WebView：`com.google.android.webview` `158.0.8127.92`
+- 安装前 Photo 版本：`0.10.4`（versionCode 104，安装时间 2026-12-19 20:35:56）
+- 已完成 ADB 调试授权、`adb shell`、日志读取、截图和安装包推送
+
+**v0.10.5 尚未在真机上安装完成。** 调试版与正式版的 `adb install -r` 均成功把 APK 交给手机，但 vivo 的包安装器弹出「超级守护提示您 / 外部来源应用程序」，点击「授权本次安装」后进入 `com.bbk.account/.activity.AccountVerifyActivity`，要求输入该手机登录的 **vivo 账号密码**。自动化没有代填密码，也不能绕过系统账号校验；当前验证页仍保留在手机上，安装进程等待你在手机上输入密码并确认。验证通过后安装会自动继续；若已取消，请重新点按下面任一方式安装。
+
+- 已确认：新图标在 vivo 安装器预览中正常显示（银蓝光圈，不再发散）
+- 尚未确认：v0.10.5 真机首次导入速度、实际滑动跟手感、动画帧率、拖放日志/是否接收、覆盖升级后的数据保留。请在手机完成授权后告知，即可继续真机复测。
+
+### 方式一：USB 安装（需手机端授权一次）
+
+```powershell
+$adb = '.tools\android-sdk\platform-tools\adb.exe'
+& $adb devices -l
+& $adb install -r 'dist\Photo-v0.10.6-android.apk'
+```
+
+出现 vivo 安装器页面时，在**手机屏幕上**点「授权本次安装」，输入手机的 vivo 账号密码（不要发到聊天里），再确认安装。已装 v0.10.4 且签名相同，覆盖升级不会清除片单、批注、分组或外观。
+
+### 方式二：把 APK 传到手机手动安装
+
+把 `dist\Photo-v0.10.6-android.apk` 发到手机（数据线、聊天工具、网盘均可），点开文件，允许「安装未知应用」并完成 vivo 安装器/账号验证。若系统提示已有旧版，选择「更新／覆盖安装」而不是卸载。
+
+## 它是什么
+
+Android 原生安装壳 + 打包在 APK 内的 Photo 网页资源：
+
+- 离线使用片单、收藏、批注、分组、四款液态外观、搜索与抽片；数据存本机 WebView 的 IndexedDB / localStorage，不上传。
+- 仅申请 `INTERNET` 与 `ACCESS_NETWORK_STATE`；图片选择走系统文档选择器，不申请相册/存储权限。
+- 推荐、自定义图源、在线图片下载需要一台运行 `server.py` 的电脑；APK 不内置 Python 服务。
+- 联网推荐需在 Photo「侧栏 → 小房子 → 图源 → 安卓版 · 推荐服务」填电脑局域网地址（默认 `http://192.168.1.126:8765`）。电脑启动：
+
+```powershell
+cd D:\deepseek\看图软件
+python server.py --port 8765 --host 0.0.0.0
+```
+
+手机与电脑同一 Wi‑Fi，Windows 防火墙允许 Python 入站；电脑端需能访问对应图片站点（可开代理/VPN）。
+
+## v0.10.5 主要改动
+
+### 1. 导入：首次就出现，不等待整张大图解码
+
+旧流程的瓶颈是 `createImageBitmap(blob)` 先按原始像素整张解码，再生成缩略图，而且所有文件处理完才刷新界面。现在：
+
+1. 用户选完照片、`<input type=file>` 触发 `change` 后，同步阶段立刻挂上原图 `Blob`、在片单插入 `.tile.pending` 占位瓦片（静态玻璃底 + 一道轻扫光），并显示“正在添加 N 张照片…”。
+2. 立刻 `Store.put()` 写入原图 Blob；不再等缩略图/显示图。
+3. 后台单线程队列依次生成 **720px JPEG 缩略图**：`createImageBitmap(blob, {resizeWidth:720, resizeQuality:'high'})` 直接向解码器申请小尺寸输出，不再展开数千万像素的全尺寸位图；完成一张原位替换一张瓦片的 `src` 并持久化。
+4. 随后后台队列按方向生成 **最长边 2560px JPEG 显示图**（横图 `resizeWidth:2560`，竖图 `resizeHeight:2560`），并持久化 `displayBlob`。抽片先用 720px 缩略图秒显，完成后原位升级到 2560px；原图 `imageBlob` 始终保留不丢。
+5. GIF 保留原图动效，不生成静态显示图（只生成缩略图给片单）。
+6. 后台队列遇超时/失败只 `console.warn`，不删除已显示的照片；下次启动 `enhanceMissingMedia()` 会补齐缺失缩略图/显示图。
+7. 旧版 dataURL 大图迁移也改为“先快速转原图 Blob，再交给后台队列”，不再卡住启动。
+
+### 2. 图片格式（显式 5 类）
+
+| 格式 | 扩展名 | MIME | 说明 |
+|---|---|---|---|
+| JPG/JPEG | jpg, jpeg, jpe, jfif | image/jpeg, image/jpg, image/pjpeg | 手机照片主格式 |
+| PNG | png | image/png | 支持透明 PNG，缩略/显示图深色底 |
+| WebP | webp | image/webp | 支持静态 WebP |
+| GIF | gif | image/gif | 抽片保留动图，片单用首帧缩略图 |
+| BMP | bmp, dib | image/bmp, image/x-ms-bmp | 位图 |
+
+- `js/media.js` 的 `FORMATS`、网页 `<input accept>`、Android `EXTRA_MIME_TYPES`、`importFiles` 过滤四处统一。
+- SVG、TIFF、HEIC、AVIF 等会明确提示“不支持这种图片格式 · 请选择 JPG/JPEG、PNG、WebP、GIF、BMP”，不写入空壳记录。HEIC 暂不在支持清单内。
+
+### 3. 抽片滑动与推荐邻图预加载
+
+- **预加载顺序**：打开抽片后，当前图与下一张优先（最多两路并发），随后按“前一张 → 后两张 → 前两张”顺序预热其余邻图；每次切图/手势重排窗口、取消过期方向任务，避免同时下载 5 张大图拖慢当前图。
+- **推荐预览**：`Providers.previewDisplayBlob()` 下载推荐原图后压到最长边 2560px 的 Blob，再由 `new Image().src=blobURL; img.decode()` 预热解码；缓存 `viewerPreviews` LRU 上限 7 张（实际保留当前 ±2 共 5 张），离开抽片/返回列表撤销全部远端 `blob:` URL。
+- **共享下载**：`Providers.downloadBestBlob()` 对收藏/批注自动导入与抽片预加载做 single-flight，同一张图只下载一次原始 Blob，两边复用，避免互相抢带宽。
+- **更跟手的手势**：
+  - 横向拖动照片按手指位移的 0.86 倍跟手（到头才强阻尼）。
+  - 横向触发阈值从旧的 **>110px** 降为 **>38px**，或快速轻扫（速度 >0.42px/ms 且位移 >18px）。
+  - 面板上/下同样支持 32px 慢拖或快速轻扫触发。
+  - 切到已预取的下一张时直接用缓存 Blob URL，并播放 240ms 由方向侧 34px 滑入 + 轻微缩放的缓动；不再等松手后重新下载。
+  - 左右滑切图不再设置 320ms 的 `suppressClick`，快速滑动后立刻点返回不会被吞。
+- 仍保留 1×–5× 双指缩放、放大后单指平移、到头停住、切图复位。
+
+### 4. 丝滑的弹层/抽片坞动画
+
+新增 `css/v105.css`，安卓轻量材质（`android-lite.css`）从“所有动画/过渡强制关闭”改为只去模糊/阴影/滤镜/持续光晕，**保留并加强以下位移动画**：
+
+| 元素 | 入场 | 退场 |
+|---|---|---|
+| 侧栏抽屉 | 0.38s `drawerSlideIn`，长尾缓出 | 0.28s `drawerSlideOut`，先加 `.is-closing` 再移除节点 |
+| 底部面板（分类/批量/外观/图源/删除管理） | 0.36–0.40s `sheetPanelIn`，上托+轻微缩放淡入 | 0.24s `sheetPanelOut`，滑出 + 淡出 |
+| 居中确认/分组弹窗 | 0.36s `modalCardIn` + 遮罩淡入 | 0.20s `modalCardOut` + 遮罩淡出 |
+| 抽片上滑详情/下滑批注坞 | 0.40s `viewerPanelUp`；照片区 0.38s `viewerStageDock` 平滑让位 | 先加 `.panel-closing`，0.25s 面板下滑淡出，同时照片区 0.28s 平滑回到全屏，再落状态 |
+| 遮罩 | 0.24–0.28s 淡入 | 0.20–0.22s 淡出 |
+| 导入占位 | 1.15s `tileSweep` GPU 位移扫光循环 | 缩略图就绪后移除占位 |
+
+- 关闭动作（×、遮罩、取消、侧滑返回、下滑手势）均先播退出动画再 `renderApp()` 改变状态；连按两次不会重复触发。
+- 支持 `prefers-reduced-motion`：系统开启减少动效时动画缩到 0.01ms 并直接切换。
+- 抽片内批注先冲刷草稿再关闭，退出动画期间批注输入已失焦避免键盘跳动。
+
+### 5. 「未分组」替代「待批注」
+
+- 侧栏分类固定为 **全部｜未分组｜收藏**，不再显示“待批注/已批注”。
+- 筛选规则：`未分组 = item.groups.length === 0`；与 `item.status`（内部仍记录是否写过批注）完全无关。
+- 计数同步按是否加入分组计算；新导入默认 `groups: []` → 出现在未分组，提示“已添加 N 张到片单 · 未分组”。
+- 写批注/修改批注不改变分组归属；加入任一分组（＋按钮或长按/批量）立即离开未分组；移出该照片的某个/全部分组后，若已无所属组则重新出现在未分组；删除分组同样只解除归属。
+- 收藏仍为独立维度，未分组照片也可收藏。
+
+### 6. Photo 新图标与品牌标志
+
+- 旧图标是细线手写光圈：坐标不精确、线太细，小尺寸下显乱。
+- 新标志为 **深蓝渐变圆角底 + 冷光镜头内盘 + 粗圆头银白光圈环与六叶切线**，采用 Lucide aperture v1.94.0 的精确几何统一缩放；外轮廓保持完整圆形，切线端点收在外环内，不再出现凸点或交叉错位。
+- 生成：[`tools/make_logo.py`](../tools/make_logo.py)
+  - `icons/icon.svg`、`icon-192.png`、`icon-512.png`、`icon-maskable-512.png`；`manifest.webmanifest` 使用 PNG 192/512 与 maskable 512。
+  - Android 旧式位图：`mipmap-mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi` 的方/圆 `ic_launcher(_round).png`（48/72/96/144/192）。
+  - Android 自适应矢量：`drawable/ic_launcher_background.xml`（深蓝渐变+冷光）、`drawable/ic_launcher_foreground.xml`（108dp，圆心54，外圆半径28.5，描边3.2，在66dp安全区内）；`mipmap-anydpi-v26/ic_launcher(_round).xml` 引用新前后景。
+  - 侧栏 `.brand-orb` 改用同一枚 `icons/icon.svg`；导航/空态的光圈线图标也换成正确 Lucide 路径。
+- 预览：[`screenshots/logo/logo-preview.png`](../screenshots/logo/logo-preview.png)（512 大图 + 128/96/64/48/32 小尺寸、圆形与圆角遮罩效果）。
+- 真机安装器预览已确认新图标显示为清晰银蓝光圈；安装完成后桌面图标替换仍需最后一步确认。
+
+### 7. vivo 超级拖放：v0.10.5 补强与判断
+
+v0.10.5 在原生层进一步做了：
+
+1. `FrameLayout` 根容器 + WebView 都挂 `OnDragListener`，避免 Chromium WebView 内部拖拽处理先吞事件。
+2. `ACTION_DRAG_STARTED` 缓存 `ClipData`/`ClipDescription`；即使 `ACTION_DROP` 没带 ClipData 也回退使用缓存。
+3. `collectClipUris()` 递归读取 `ClipData.Item.getIntent()` 的 `data`、`EXTRA_STREAM`、`ClipData`，并解析 `getHtmlText()` 与裸 `/storage/...` 路径。
+4. `queueIncomingUris()` 对 MIME 缺失/`application/octet-stream`/`image/*` 的 URI 直接读文件头（JPEG/PNG/GIF/BMP/WebP）嗅探真实格式。
+5. 所有拖拽事件与拒绝原因写 `Log.i("PhotoNative", ...)`（`drag started accepted=…`、`drag entered Photo window`、`drop uris=… dragPermission=…`、`drop queued=…`/`drop rejected…`），真机可用 `adb logcat -s PhotoNative` 立即判断系统有没有把 DragEvent 送进 Photo。
+
+**为什么仍不能保证可用**：截至写文档时 v0.10.5 还没能在真机安装，无法抓到 OriginOS 7 上超级拖放是否把事件送到 `PhotoNative`。公开信息显示 OriginOS 的“超级拖放”有自身目标应用开关/系统识别逻辑，且 X300 系列在 OriginOS 7 上出现过“超级拖放用不了、很多应用都这样”的社区反馈；若日志完全没有 `PhotoNative` 记录，说明事件根本没到应用，属于系统未投放，第三方 App 无法强制接管；若出现 `drag started accepted=false` 或 `drop rejected`，则可按日志继续改。照片的**系统分享目标**（ACTION_SEND）与 **打开方式** 不依赖超级拖放，是独立入口；如果真机确认超级拖放始终不送达 Photo，按你的意思可以不再为它投入。
+
+## 从源码重新构建
+
+工作区便携工具链：JDK 17 `.tools\jdk17\jdk-17.0.2`、Gradle 8.9 `.tools\gradle\gradle-8.9`、Android SDK `.tools\android-sdk`（API 35 平台、Build-Tools 34/35）。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\build_android.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\build_android.ps1 -Variant debug
+```
+
+脚本设置 `JAVA_HOME/ANDROID_HOME/GRADLE_USER_HOME/TEMP`，`syncWebAssets` 自动同步 `index.html`、`manifest.webmanifest`、`sw.js`、`css/`、`js/`、`assets/demo/`、`icons/` 到 APK。输出 `android/app/build/outputs/apk/release/app-release.apk` 并复制为 `dist/Photo-v0.10.5-android.apk`。图标改动后先运行 `python tools\make_logo.py`。`android/keystore/` 为本地自用发布签名，必须保留同一 keystore 才能覆盖升级；不适合作为应用商店生产密钥。
+
+## 本机已验证（v0.10.5）
+
+- Gradle `assembleRelease` / `assembleDebug`：`BUILD SUCCESSFUL`（含 `lintVitalRelease`；唯一提示是用户目录 `.android/analytics.settings` 指标目录不可写，不影响产物）。
+- `apksigner verify --verbose --print-certs`：`Verifies`；APK Signature Scheme v2=true；单个 RSA 2048 signer；证书 SHA-256 `77bcba1341ece454efa3a2d2ae8631eb67ac84a27bb13a88a66979f633d792da`。
+- `zipalign -c 4`：exit 0；APK 1,227,791 字节；versionCode 105 / versionName 0.10.5 / label Photo。
+- 包内 `assets/www/js/{app,media,store,providers,config}.js`、`sw.js`、`css/v105.css`、`android-lite.css`、`icons/icon.svg`、`manifest.webmanifest` 与当前源文件 SHA-256 全部一致。
+- `tools/e2e_v0105.py`：**PASS 6 checks**（详见 v0.10.5 实现说明）。
+- 回归：`e2e_android_v0104.py` PASS 10、`e2e_android_v0103.py` PASS 6、`e2e_android_bridge.py` PASS、`e2e_v10.py` PASS 8、`e2e_v101.py` PASS 10、`e2e_v102.py` PASS 6、`e2e_v09.py` PASS 7、`e2e_v08.py` 5 项通过。
+- 真实设备：`adb devices -l` 已识别 `10ADC639SD002E5 device`；`dumpsys package` 读到旧版 0.10.4；`dumpsys webviewupdate` 读到 WebView 158.0.8127.92；`screencap`/`uiautomator dump` 可用；debug/release 安装均遇到 vivo 账号验证（未代填）。
+
+详细逐项说明、日志与后续真机步骤见 [`v0.10.5实现说明.md`](v0.10.5实现说明.md)。

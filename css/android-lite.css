@@ -1,0 +1,36 @@
+/* Photo v0.10.5 · 安卓原生壳轻量材质（仅 html.native-android 生效，网页/PWA 保持完整液态玻璃）。
+   不再一刀切关闭所有动画：只去掉高成本模糊/阴影/滤镜/持续光晕与瓦片过渡，保留弹层/抽屉/抽片坞的位移与淡入淡出。 */
+html.native-android .phone{--blur:0px}
+html.native-android .phone,
+html.native-android .phone *,
+html.native-android .phone *::before,
+html.native-android .phone *::after{
+  -webkit-backdrop-filter:none!important;
+  backdrop-filter:none!important;
+  box-shadow:none!important;
+  text-shadow:none!important;
+}
+html.native-android .phone *{filter:none!important}
+html.native-android .phone .ambient{opacity:.72;transform:none!important;animation:none!important;transition:none!important}
+html.native-android .phone .viewer-bg{display:none!important}
+html.native-android .phone .skeleton{animation:none!important;background:rgba(var(--tint),.09)}
+/* 安卓轻量模式也保留轻量 GPU 动效：卡片按压回弹、缩略图淡入；仅去掉装饰性大范围过渡。 */
+html.native-android .phone .tile,
+html.native-android .phone .rec-card{transition:transform .17s cubic-bezier(.2,.8,.2,1),opacity .2s ease,border-color .22s ease!important;will-change:auto}
+html.native-android .phone .tile img,
+html.native-android .phone .rec-card img{transition:opacity .26s ease,transform .2s ease!important;will-change:auto}
+html.native-android .phone .rec-card::after{transition:none!important}
+html.native-android .phone .tile::after{box-shadow:none!important}
+/* 去掉遮罩模糊后略提高前景板不透明度，保证白字在照片上清楚；仍保留各主题的 tint 渐变。 */
+html.native-android .phone .drawer{background:linear-gradient(155deg,rgba(var(--tint),calc(.18 + var(--a1)*.9)) 0%,rgba(15,24,33,.975) 40%,rgba(8,14,20,.995) 100%)}
+html.native-android .phone .sheet{background:linear-gradient(165deg,rgba(var(--tint),calc(.23 + var(--a1)*.8)) 0%,rgba(30,43,56,.975) 28%,rgba(11,19,27,.995) 100%)}
+html.native-android .phone .modal-card{background:linear-gradient(160deg,rgba(var(--tint),calc(.23 + var(--a1)*.8)) 0%,rgba(28,41,54,.98) 38%,rgba(10,18,26,.997) 100%)}
+html.native-android .phone .toast{background:rgba(20,31,42,.985)}
+html.native-android .phone .scrim,
+html.native-android .phone .sheet-scrim,
+html.native-android .phone .modal-layer{background-color:rgba(2,6,10,.72)}
+html.native-android .phone .viewer-view{background:#05090d}
+html.native-android .phone .viewer-stage img{border-radius:0}
+html.native-android .phone .viewer-view.has-panel .viewer-stage img{border-radius:7px}
+html.native-android .phone .viewer-view.panel-closing .viewer-stage img{border-radius:0}
+html.native-android .phone .round-btn.spinning .ic{animation:spin 1s linear infinite}
