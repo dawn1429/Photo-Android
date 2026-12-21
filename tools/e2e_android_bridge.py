@@ -61,13 +61,13 @@ try:
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
     # 在页面脚本运行前注入桥，模拟 MainActivity.addJavascriptInterface。
     stub = """Object.defineProperty(window, 'XianyingAndroid', {configurable:true, value:{
-      getServerInfo:function(){return JSON.stringify({apiBase:'http://192.168.1.126:8765',defaultBase:'http://192.168.1.126:8765',version:'0.11.1'});},
+      getServerInfo:function(){return JSON.stringify({apiBase:'http://192.168.1.126:8765',defaultBase:'http://192.168.1.126:8765',version:'0.11.2'});},
       openServerSettings:function(){window.__nativeSettingsRequested=(window.__nativeSettingsRequested||0)+1;}
     }});"""
     cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": stub})
     cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && [...document.querySelectorAll('#libGrid .tile img')].every(i=>i.complete&&i.naturalWidth>0)", 22, "library loaded")
-    assert cdp.js("XY.APP_VERSION") == "0.11.1"
+    assert cdp.js("XY.APP_VERSION") == "0.11.2"
     assert cdp.js("document.title") == "Photo · 摄影看图", cdp.js("document.title")
     assert cdp.js("document.querySelector('meta[name=description]').content.startsWith('Photo · ')" )
     # 原生模式必须启用轻量渲染：去掉大面积 backdrop-filter、持续光晕动画与模糊阴影。

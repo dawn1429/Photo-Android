@@ -29,14 +29,13 @@ tests/fixtures/dng/
 
 # ── 发布包：只提交最新安卓版 APK 与校验值 ──
 dist/*
-!dist/Photo-v0.11.1-android.apk
-!dist/Photo-v0.11.1-android.sha256
+!dist/Photo-v0.11.2-android.apk
+!dist/Photo-v0.11.2-android.sha256
 
 # ── 截图：只提交 README / 文档引用的精选截图 ──
 screenshots/*
 !screenshots/real-v0110/
 !screenshots/real-v0110/01-real-histogram-info.png
-!screenshots/hist-v0110/
 !screenshots/hist-v0110/
 !screenshots/v0109/
 !screenshots/v0108/
@@ -49,3 +48,12 @@ screenshots/real-v0108/*
 !screenshots/real-v0108/drawer-logo-fixed.png
 !screenshots/real-v0108/saved-online-photo.jpg
 !screenshots/real-v0108/local-multiselect-disabled.png
+!screenshots/real-v0112/
+screenshots/real-v0112/*
+!screenshots/real-v0112/01-v0112-launch.png
+!screenshots/restore-v0112/
+screenshots/restore-v0112/*
+!screenshots/restore-v0112/v0112-01-local-original-exists-disabled.png
+!screenshots/restore-v0112/v0112-02-original-deleted-save-enabled.png
+!screenshots/restore-v0112/v0112-03-restored-and-disabled-again.png
+!screenshots/restore-v0112/v0112-04-viewer-restored-second-backup.png

@@ -85,7 +85,7 @@ try:
     cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": stub})
     cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && [...document.querySelectorAll('#libGrid .tile img')].every(i=>i.complete&&i.naturalWidth>0)", 30, "seed library")
-    assert cdp.js("XY.APP_VERSION") == "0.11.1"
+    assert cdp.js("XY.APP_VERSION") == "0.11.2"
     def click_tile(title):
         ok = cdp.js("[...document.querySelectorAll('#libGrid .tile')].find(e=>e.dataset.title===%s)?.click() ?? false; true" % json.dumps(title, ensure_ascii=False))
         time.sleep(.16)
@@ -253,7 +253,7 @@ try:
     supported = cdp.js("['a.jpg','b.jpeg','c.png','d.webp','e.gif','f.bmp','a.dng','b.cr2','c.cr3','d.nef','e.arw','f.orf','g.raf','h.rw2'].map(n=>XY.Media.isSupportedFile({name:n,type:''}))")
     rejected = cdp.js("['a.svg','b.heic','c.tiff','d.avif'].map(n=>XY.Media.isSupportedFile({name:n,type:''}))")
     assert all(supported) and not any(rejected), (supported, rejected)
-    print("PASS 7 checks · Photo v0.11.1 综合验收", flush=True)
+    print("PASS 7 checks · Photo v0.11.2 综合验收", flush=True)
 except Exception:
     import traceback; traceback.print_exc(); sys.exit(1)
 finally:

@@ -375,7 +375,8 @@
       return '<nav class="select-bar single" aria-label="多选操作"><button type="button" class="select-action primary" data-action="batchRecAdd"' + (n ? '' : ' disabled') + '>' + icon('folder') + '添加到分组 · ' + n + ' 项</button></nav>';
     }
     const chosen = n ? S.ui.select.ids.map((id) => S.items.get(id)).filter(Boolean) : [];
-    const canSave = chosen.some((it) => it && it.origin === 'online');
+    // 网络来源可保存；本机导入只有在系统相册查询确认原图已不存在（或旧壳无法查询）时才启用保存。
+    const canSave = chosen.some((it) => it && (it.origin === 'online' || (it.origin === 'local' && !it.demo && galleryStatusCache.get(it.id)?.exists === false)));
     return '<nav class="select-bar" aria-label="多选操作">' +
       '<button type="button" class="select-action" data-action="batchAddGroups"' + (n ? '' : ' disabled') + '>' + icon('folder') + '添加到分组</button>' +
       '<button type="button" class="select-action" data-action="batchRemoveGroups"' + (n ? '' : ' disabled') + '>' + icon('check') + '移出分组</button>' +
@@ -395,7 +396,7 @@
         '<button type="button" class="group-tool" data-group-delete="' + esc(g.id) + '" aria-label="删除分组 ' + esc(g.name) + '">' + icon('trash') + '</button></div>';
     }).join('');
     return '<div class="scrim drawer-scrim" data-action="closeDrawer"></div><aside class="drawer" id="drawer" aria-label="侧边栏">' +
-      '<div class="drawer-brand"><div class="brand-orb"><img class="brand-logo" src="icons/icon.svg?v=0.11.1" alt="Photo 标志"></div><div><h2>Photo</h2><small>PHOTO · PRISM DARKROOM</small></div></div>' +
+      '<div class="drawer-brand"><div class="brand-orb"><img class="brand-logo" src="icons/icon.svg?v=0.11.2" alt="Photo 标志"></div><div><h2>Photo</h2><small>PHOTO · PRISM DARKROOM</small></div></div>' +
       '<button type="button" class="solid-btn import-primary" data-action="import">' + icon('plus') + '导入照片</button>' +
       '<p class="drawer-privacy">' + icon('lock') + '只读取你选中的照片 · 仅保存在本机</p>' +
       '<div class="drawer-rule"></div><nav class="cat-list drawer-scroll collection-list"><div class="collection-head"><span class="drawer-label">分类与分组</span><button type="button" class="group-new-btn" data-action="groupNew">' + icon('plus') + '新建分组</button></div>' + rows +
@@ -822,6 +823,7 @@
       }
       if (S.ui.viewer.sheet === 'info') requestAnimationFrame(drawHistogram);
     }
+    if (S.ui.select.active && S.ui.select.source === 'library') scheduleGalleryProbe();
     // 保持“下滑批注”之后的滚动位置在底部面板
     if (preserveFocus && focusId) {
       const el = document.getElementById(focusId);
@@ -1086,6 +1088,7 @@
     if (top) top.outerHTML = renderSelectionTop(sel.source, chosen.size, total);
     const bar = $app.querySelector('.select-bar');
     if (bar) bar.outerHTML = renderSelectionBar();
+    scheduleGalleryProbe();
   }
   function enterSelect(source, id) {
     if (source !== 'library' && source !== 'discover') return;
@@ -1483,6 +1486,67 @@
   }
 
   /* ───────── 保存到本地：安卓走原生 MediaStore 写入系统相册 Pictures/Photo；浏览器降级为下载 ───────── */
+  const galleryStatusCache = new Map();
+  let galleryProbeToken = 0;
+  function galleryBridgeReady() { return !!(window.XianyingAndroid && typeof window.XianyingAndroid.getGalleryImageStatus === 'function'); }
+  function galleryCandidates(item) {
+    const list = [];
+    const add = (name, size) => {
+      name = String(name || '').trim(); if (!name) return;
+      size = Math.max(0, Number(size) || 0);
+      if (!list.some((c) => c.name === name && c.size === size)) list.push({ name: name, size: size });
+    };
+    if (item.galleryBackup && item.galleryBackup.name) add(item.galleryBackup.name, item.galleryBackup.size);
+    if (item.origin === 'local' && !item.demo && item.filename) add(item.filename, item.imageBlob instanceof Blob ? item.imageBlob.size : 0);
+    return list;
+  }
+  function galleryCandidateSig(item) { return galleryCandidates(item).map((c) => c.name + ':' + c.size).join('|'); }
+  function queryNativeGallery(name, size) {
+    try {
+      const raw = window.XianyingAndroid.getGalleryImageStatus(String(name), Number(size) || 0);
+      const res = JSON.parse(raw || '{}');
+      return res && typeof res === 'object' ? res : { ok: false };
+    } catch (err) { return { ok: false, error: String(err && err.message || err) }; }
+  }
+  // 本机导入副本不能假设原图还在系统相册：向原生 MediaStore 按“原始文件名 + 字节大小”核对；保存过副本则先核对副本名。
+  async function checkGalleryAvailability(item, opts) {
+    opts = opts || {};
+    if (!item) return { exists: true, known: false };
+    if (item.demo) return { exists: true, known: true };
+    if (item.origin !== 'local') return { exists: false, known: true };
+    const candidates = galleryCandidates(item), sig = galleryCandidateSig(item);
+    const cached = galleryStatusCache.get(item.id);
+    if (!opts.fresh && cached && cached.sig === sig && Date.now() - cached.checkedAt < 1500) return cached;
+    if (!candidates.length || !galleryBridgeReady()) {
+      const unknown = { exists: false, known: false, checkedAt: Date.now(), sig: sig };
+      galleryStatusCache.set(item.id, unknown); return unknown;
+    }
+    let okAny = false, found = false;
+    for (const c of candidates) {
+      const r = queryNativeGallery(c.name, c.size);
+      if (r.ok) { okAny = true; if (r.exists) { found = true; break; } }
+    }
+    const status = { exists: found, known: okAny, checkedAt: Date.now(), sig: sig };
+    galleryStatusCache.set(item.id, status); return status;
+  }
+  function rememberGalleryBackup(item, blob, res) {
+    if (!item || !res || !res.native || item.origin !== 'local' || item.demo) return;
+    item.galleryBackup = { name: res.name || '', size: blob && blob.size || 0 };
+    galleryStatusCache.set(item.id, { exists: true, known: true, checkedAt: Date.now(), sig: galleryCandidateSig(item) });
+    if (S.items.has(item.id)) Store.put(item).catch(() => { /* 下次查询仍以 MediaStore 为准 */ });
+  }
+  function scheduleGalleryProbe() {
+    if (!S.ui.select.active || S.ui.select.source !== 'library') return;
+    const sel = S.ui.select;
+    const items = (sel.ids || []).map((id) => S.items.get(id)).filter((it) => it && it.origin === 'local' && !it.demo);
+    if (!items.length) return;
+    const token = ++galleryProbeToken;
+    Promise.all(items.map((it) => checkGalleryAvailability(it, { fresh: true }))).then(() => {
+      if (token !== galleryProbeToken) return;
+      if (!S.ui.select.active || S.ui.select.source !== 'library') return;
+      const bar = $app.querySelector('.select-bar'); if (bar) bar.outerHTML = renderSelectionBar();
+    }).catch(() => { /* 查询失败保持可操作；真正保存前还会复核 */ });
+  }
   function blobToBase64(blob) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -1518,14 +1582,19 @@
           const msg = res.error === 'permission_denied' ? '系统需要存储权限，可改用系统分享保存' : (res.error || '相册写入失败');
           throw new Error(msg);
         }
-        return { name: res.name || name, where: '手机相册 ' + (res.bucket || 'Pictures/Photo') };
+        return { name: res.name || name, where: '手机相册 ' + (res.bucket || 'Pictures/Photo'), native: true };
       });
     }
     triggerBrowserDownload(blob, name);
-    return Promise.resolve({ name: name, where: '浏览器下载' });
+    return Promise.resolve({ name: name, where: '浏览器下载', native: false });
   }
   async function pickSaveBlob(item) {
     if (!item) throw new Error('照片不存在');
+    // 本机导入的原图若仍在应用副本里：普通图片优先写回原始字节（保持原格式/原画质）；大体积 RAW 才退回显影后的 JPEG。
+    if (item.origin === 'local' && !item.demo && item.imageBlob instanceof Blob && item.imageBlob.size) {
+      const originalFmt = XY.Media.formatOf(item.imageBlob) || XY.Media.formatOf({ name: item.filename || item.title || '', type: item.imageBlob.type || '' });
+      if (!(originalFmt && originalFmt.raw)) return item.imageBlob;
+    }
     if (item.displayBlob instanceof Blob && item.displayBlob.size) return item.displayBlob;
     if (item.imageBlob instanceof Blob && item.imageBlob.size) return item.imageBlob;
     if (item.thumbBlob instanceof Blob && item.thumbBlob.size) return item.thumbBlob;
@@ -1536,11 +1605,16 @@
   }
   async function saveCurrentToLocal() {
     const item = currentItem(); if (!item) return;
-    if (item.origin !== 'online') { toast('这张照片本来就在本机，无需再次保存', '', '', 2300); return; }
     if (saveLocalBusy) { toast('正在保存，请稍候…', '', '', 1600); return; }
     saveLocalBusy = true;
     try {
-      toast('正在保存到手机相册…', '', '', 1800);
+      if (item.origin !== 'online') {
+        const status = await checkGalleryAvailability(item, { fresh: true });
+        if (status.exists) { toast('这张照片本来就在本机，无需再次保存', '', '', 2300); return; }
+        toast('检测到相册原图已删除，正在从 Photo 副本重新保存…', '', '', 2400);
+      } else {
+        toast('正在保存到手机相册…', '', '', 1800);
+      }
       let blob = null;
       if (S.items.has(item.id)) {
         blob = await pickSaveBlob(item);
@@ -1549,6 +1623,7 @@
         if (!blob) blob = await Providers.downloadBestBlob(item);
       }
       const res = await saveBlobLocally(blob, item);
+      rememberGalleryBackup(item, blob, res);
       toast('已保存到' + res.where + ' · ' + res.name, '', '', 3200);
     } catch (err) {
       toast('保存失败：' + (err && err.message ? err.message : '无法写入相册'), '', '', 3400);
@@ -1557,20 +1632,26 @@
   async function saveSelectionToLocal() {
     const sel = S.ui.select; if (!sel.active || sel.source !== 'library') return;
     const items = (sel.ids || []).map((id) => S.items.get(id)).filter(Boolean);
-    const eligible = items.filter((it) => it.origin === 'online');
-    const skipped = items.length - eligible.length;
-    if (!eligible.length) { toast('所选照片都是本机照片，无需再次保存', '', '', 2400); return; }
     if (saveLocalBusy) { toast('正在保存，请稍候…', '', '', 1600); return; }
     saveLocalBusy = true;
-    let ok = 0, failed = 0;
+    let ok = 0, failed = 0, skipped = 0;
     try {
+      const checked = await Promise.all(items.map(async (it) => {
+        if (it.origin === 'online') return { it: it, eligible: true };
+        if (it.origin === 'local' && !it.demo) { const st = await checkGalleryAvailability(it, { fresh: true }); return { it: it, eligible: !st.exists }; }
+        return { it: it, eligible: false };
+      }));
+      const eligible = checked.filter((x) => x.eligible).map((x) => x.it);
+      skipped = items.length - eligible.length;
+      if (!eligible.length) { toast('所选照片都在本机相册里，无需再次保存', '', '', 2400); return; }
       for (let i = 0; i < eligible.length; i++) {
         toast('正在保存 ' + (i + 1) + ' / ' + eligible.length + ' 到手机相册…', '', '', 1800);
-        try { const blob = await pickSaveBlob(eligible[i]); await saveBlobLocally(blob, eligible[i]); ok++; }
+        let blob = null;
+        try { blob = await pickSaveBlob(eligible[i]); const res = await saveBlobLocally(blob, eligible[i]); rememberGalleryBackup(eligible[i], blob, res); ok++; }
         catch (err) { failed++; console.warn('[Photo] 保存到本地失败', eligible[i] && eligible[i].id, err); }
       }
-    } finally { saveLocalBusy = false; }
-    toast('已保存 ' + ok + ' 张到手机相册' + (skipped ? ' · 跳过 ' + skipped + ' 张本机照片' : '') + (failed ? ' · ' + failed + ' 张失败' : ''), '', '', 3400);
+      toast('已保存 ' + ok + ' 张到手机相册' + (skipped ? ' · 跳过 ' + skipped + ' 张相册已有' : '') + (failed ? ' · ' + failed + ' 张失败' : ''), '', '', 3400);
+    } finally { saveLocalBusy = false; scheduleGalleryProbe(); }
   }
 
   /* ───────── 交互：文件导入 ───────── */
@@ -2563,6 +2644,11 @@
   /* ───────── 启动 ───────── */
   window.addEventListener('resize', syncOrientationLayout);
   window.addEventListener('orientationchange', () => setTimeout(syncOrientationLayout, 120));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    galleryStatusCache.clear();
+    if (S.ui.select.active && S.ui.select.source === 'library') scheduleGalleryProbe();
+  });
 
   async function init() {
     S.settings = Store.getSettings();
@@ -2604,7 +2690,7 @@
       $app.innerHTML = '<div class="viewer-empty" style="position:absolute;inset:0"><div class="empty-orb">' + icon('info') + '</div><strong>本机片库没有打开</strong><p>' + esc(err && err.message ? err.message : '未知错误') + '<br>请刷新页面再试，或检查浏览器是否禁用了本机存储。</p></div>';
     }
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-    window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=0.11.1').catch(() => { /* 本地开发可无 SW */ }));
+    window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=0.11.2').catch(() => { /* 本地开发可无 SW */ }));
     }
   }
   init();

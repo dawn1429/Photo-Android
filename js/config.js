@@ -126,7 +126,7 @@
     item.groups = Object.keys(GROUP_TAGS).filter((gid) => item.tags.some((t) => GROUP_TAGS[gid].includes(t)));
   }
 
-  XY.APP_VERSION = '0.11.1';
+  XY.APP_VERSION = '0.11.2';
   XY.DEFAULT_SETTINGS = {
     tone: 'hue', hue: 210, opacity: 62, highlight: 65, dynamic: true, hintSeen: false, hiddenRecs: [], defaultGroupId: 'g-default',
     groups: XY.DEFAULT_GROUPS.map((g) => ({ id: g.id, name: g.name })),

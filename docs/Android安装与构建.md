@@ -1,14 +1,23 @@
-# Photo Android APK · 安装与构建（v0.11.1）
+# Photo Android APK · 安装与构建（v0.11.2）
 
-版本：`0.11.1`（versionCode `111`） · 包名：`com.xianying.darkroom` · 桌面名：**Photo（安卓版）**
+版本：`0.11.2`（versionCode `112`） · 包名：`com.xianying.darkroom` · 桌面名：**Photo（安卓版）**
 
-安装包：[`dist/Photo-v0.11.1-android.apk`](../dist/Photo-v0.11.1-android.apk)
+安装包：[`dist/Photo-v0.11.2-android.apk`](../dist/Photo-v0.11.2-android.apk)
 
-- 大小：1,250,511 字节（约 1.19 MB）
-- SHA-256：`f1f5b4e9e21f1680a2b72db374a757fff1ba6211df78495271b079f312c3b234`
-- 校验文件：[`dist/Photo-v0.11.1-android.sha256`](../dist/Photo-v0.11.1-android.sha256)
+- 大小：1,252,715 字节（约 1.19 MB）
+- SHA-256：`d00663ceaae826d193f718eb744b82e37eb58cf673968594a804dcdf8b4decbf`
+- 校验文件：[`dist/Photo-v0.11.2-android.sha256`](../dist/Photo-v0.11.2-android.sha256)
 - 签名：本地发布密钥 RSA 2048，APK Signature Scheme v2 验签通过，`zipalign -c 4` 通过；证书与旧版相同，可覆盖升级并保留数据
 - 系统要求：Android 8.0+（minSdk 26，targetSdk 34，compileSdk 35）
+
+## v0.11.2：本地导入副本在原图删除后可重新保存
+
+- 新增原生 `getGalleryImageStatus(displayName,size)` 查询 MediaStore；本机导入照片多选动态判定，原图删除后启用保存，抽片长按也会从 app 副本按原始字节找回相册；保存副本登记 `galleryBackup` 并可检测再次删除。
+- 新专项 `e2e_restore_v0112.py` PASS 5；当前全量15脚本通过。APK 已验签并安装到 vivo V2309A（versionCode 112，lastUpdateTime 2026-12-21 16:30:05），启动正常。详见 [`v0.11.2更新说明.md`](v0.11.2更新说明.md)。
+
+---
+
+v0.11.1 及更早记录如下。
 
 ## v0.11.1：侧边栏左滑关闭
 

@@ -9,9 +9,9 @@
 | 项目 | 信息 |
 |---|---|
 | 应用名 / 平台 | **Photo 安卓版** · Android 8.0+（minSdk 26 / targetSdk 34） |
-| 最新版本 | **v0.11.1**（versionCode 111） |
-| 安装包 | [`dist/Photo-v0.11.1-android.apk`](dist/Photo-v0.11.1-android.apk) · 1,250,511 字节（约 1.19 MB） |
-| SHA-256 | `F1F5B4E9E21F1680A2B72DB374A757FFF1BA6211DF78495271B079F312C3B234` |
+| 最新版本 | **v0.11.2**（versionCode 112） |
+| 安装包 | [`dist/Photo-v0.11.2-android.apk`](dist/Photo-v0.11.2-android.apk) · 1,252,715 字节（约 1.19 MB） |
+| SHA-256 | `D00663CEAAE826D193F718EB744B82E37EB58CF673968594A804DCDF8B4DECBF` |
 | 签名 / 对齐 | APK Signature Scheme v2 验签通过 · `zipalign -c 4` 通过 |
 | 包名 | `com.xianying.darkroom`（应用名 `Photo`） |
 
@@ -23,7 +23,7 @@
 - **专业图片格式**：JPG、PNG、WebP、GIF、BMP，以及 DNG、CR2、CR3、NEF、ARW、ORF、RAF、RW2；vivo 原生 16-bit 未压缩 DNG 内置 Bayer 显影（真机 24MB 样张验证）。
 - **专业摄影直方图**：最长边 768px 取样、256 档 R/G/B + Rec.709 亮度 L、四通道曲线、暗部/高光溢出警示、平均亮度读数。
 - **抽片手势**：左右滑切图、双指放大、双指转约 42° 旋转 90°、上滑详情、下滑批注、长按保存到本地；旋转与缩放可同时保持。
-- **保存相册**：网络来源照片长按/多选保存到系统相册 `Pictures/Photo`；片库多选新增「保存到本地」，本机照片自动置灰。
+- **保存相册**：网络来源照片长按/多选保存到系统相册 `Pictures/Photo`；本机导入照片实时核对系统相册——原图仍在时置灰，原图被删后自动启用并可把 Photo 副本按原始字节写回相册；保存副本同样登记并可检测再次删除。
 - **片库与分组**：右滑呼出侧栏；返回键、点击遮罩或**在侧边栏内明确向左滑**都能关闭侧边栏，轻触/小幅滑动不会误关；长按多选、分组管理、撤销删除。
 - **外观**：一条 0–360° 彩虹色相条实时驱动整套界面材质，不再限定四种颜色；旧版本四套主题自动迁移。
 - **联网推荐**：Openverse、Wikimedia、自定义公开网页图源；收藏/批注自动导入并去重，下载失败自动回退备用地址。
@@ -32,7 +32,7 @@
 
 ### 1. 手机直接安装
 
-1. 下载 [`Photo-v0.11.1-android.apk`](dist/Photo-v0.11.1-android.apk) 到 Android 手机。
+1. 下载 [`Photo-v0.11.2-android.apk`](dist/Photo-v0.11.2-android.apk) 到 Android 手机。
 2. 允许「安装未知来源应用」，完成系统安装验证即可安装。
 3. 打开后即可离线使用片库/抽片/外观/直方图；如需在线推荐，继续下一步。
 
@@ -47,7 +47,7 @@ python server.py --port 8765 --host 0.0.0.0
 - 电脑浏览器打开 <http://127.0.0.1:8765/>；手机同一 Wi‑Fi 用 `http://电脑局域网IP:8765/`。
 - 不能用 `python -m http.server` 代替，推荐/代理需要 `/api/search`、`/api/image` 端点。
 - 在线检索由运行 `server.py` 的电脑发起；访问海外索引需电脑网络可达（可开代理/VPN 后重试）。
-- 页面壳缓存为 `photo-shell-v0.11.1`；若浏览器仍显示旧版，刷新一次。
+- 页面壳缓存为 `photo-shell-v0.11.2`；若浏览器仍显示旧版，刷新一次。
 
 ### 3. 从源码构建 Android APK
 
@@ -66,11 +66,13 @@ python server.py --port 8765 --host 0.0.0.0
 | `tools/` `tests/` | 自动回归脚本、构建与图标生成脚本；大体积 DNG 私有样张不随仓库发布 |
 | `screenshots/` | 精选桌面验收与安卓真机截图 |
 
-## 最新更新 v0.11.1
+## 最新更新 v0.11.2
 
-- 侧边栏左滑关闭回归并精细化：**点击遮罩、系统返回、侧边栏内明确向左滑**三种方式关闭；轻触、小幅左移 20px 回弹、右滑、长按均保持打开，未达阈值缓动回弹，不误触底层片单按钮。
-- 保留 v0.11.0 专业摄影直方图、v0.10.9 连续色相条与全量修复；最新 APK 1,250,511 字节，SHA-256 见上表。
-- 当前 14 个桌面/安卓模拟回归脚本全部通过；详见 [`docs/v0.11.1更新说明.md`](docs/v0.11.1更新说明.md)。
+- **修复本地导入照片在相册原图被删除后仍提示“本地已有”**：新增原生 MediaStore 实时查询 `getGalleryImageStatus(displayName, size)`，按原始文件名＋字节大小核对，排除待发布与回收站条目；片库多选按钮动态置灰/启用，抽片长按保存前强制重查。
+- **真正找回相册**：相册原图缺失时，普通本地图片优先以 `imageBlob` **原始字节**（保持原格式/原画质）写回 `Pictures/Photo`；记录 `galleryBackup`（保存文件名＋大小）到 IndexedDB，下一次查询核对副本，若副本再被删除仍可再次保存。
+- 旧壳无查询接口或查询失败时不会误报已有，允许尝试保存；内置演示图保持原置灰行为。
+- 新增 `tools/e2e_restore_v0112.py` **PASS 5 checks**，模拟真实「导入→相册有原图置灰→删除原图→启用→写回原始19003B→再置灰→删副本→抽片长按找回→重载持久化」；当前全量 **15 个脚本通过**。
+- 最新安卓版 APK 1,252,715 字节，已构建、验签并安装到 vivo；详见 [`docs/v0.11.2更新说明.md`](docs/v0.11.2更新说明.md)。
 
 > 下方保留完整的功能细节、版本实现记录与验收说明，供深入查阅。
 
@@ -146,6 +148,12 @@ python server.py --port 8765 --host 0.0.0.0
 - **侧滑返回不再层层触发退出**：原生 `onBackPressed()` 先调用网页的 `XianyingBack()` 逐层消费——自定义图源表单 → 分组弹窗 → 外观/图源弹层 → 分类/批量/确认框 → 批注或详情/管理弹层 → 侧栏 → 多选 → 抽片 → 最后才回到片单/推荐根界面。只有根界面返回 `false` 时原生才累计 2 秒内再次返回退出；关闭任一中间层都会清零退出计时，不弹“再滑一次返回退出”。
 - **系统分享识别**：APK 清单注册 `ACTION_SEND` / `ACTION_SEND_MULTIPLE`（`image/*` 及 `text/uri-list`）与 `ACTION_VIEW`（`content://` / `file://` 图片），桌面显示「Photo」，系统分享目标显示「导入到 Photo」。相册分享/打开方式进入后立即接收原图 URI，网页通过同源本地流读入并存入片单（未分组），坏图也出队并提示，不卡住后续分享。
 - **超级拖放**：WebView 注册 `OnDragListener`，支持单张/多张、`ClipData` 的 URI、`text/uri-list`、嵌套 Intent、裸文件路径及 `*/*` 描述；在 `ACTION_DROP` 申请临时 `DragAndDropPermissions`，导入完成后释放；只接受图片 MIME 或可解析的图片扩展名。OriginOS 分屏/小窗下将相册图片拖到 Photo 走标准 Android 跨应用拖放。
+
+### v0.11.2：本地副本在原图删除后仍可重新保存
+
+- 根因：保存门禁只用 `origin === 'local'` 判断，误以为导入时复制到应用的副本永远仍在相册，未核对 MediaStore 当前状态。
+- 修复：`MainActivity.galleryImageStatusInternal` 以 `DISPLAY_NAME + SIZE` 查询可见且非回收站的 MediaStore 图片；`checkGalleryAvailability` 先核对 `galleryBackup` 再核对原文件名/大小；`scheduleGalleryProbe` 在多选/返回前台时刷新按钮；保存前 `{fresh:true}` 重查；`pickSaveBlob` 对本地普通图片写回原始 `imageBlob`；保存成功 `rememberGalleryBackup` 持久化副本并再次置灰。
+- 验收：`e2e_restore_v0112.py` PASS 5；全量15脚本通过；真机 vivo 已安装 v0.11.2（versionCode 112，lastUpdateTime 2026-12-21 16:30:05）并正常启动。
 
 ### v0.11.1：侧边栏左滑关闭
 

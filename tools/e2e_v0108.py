@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Photo v0.11.1 验收（桌面 Chrome 手机视口 + native-android + 模拟原生相册桥）：
+"""Photo v0.11.2 验收（桌面 Chrome 手机视口 + native-android + 模拟原生相册桥）：
 1) 侧栏 Logo 完整显示（SVG 512×512 方形、圆角容器、object-fit contain）；
 2) 片库多选：仅本机照片时「保存到本地」置灰；含网络来源时可用并只保存网络来源；
 3) 抽片长按＝保存到本地，不再弹添加分组；本机照片提示无需保存，网络照片写入原生相册；
@@ -64,14 +64,14 @@ try:
     cdp.send("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True, "screenWidth": 390, "screenHeight": 844})
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
     stub = """window.__savedGallery=[];window.__incomingPending=[];window.__ackIds=[];Object.defineProperty(window,'XianyingAndroid',{configurable:true,value:{
-      getServerInfo:function(){return JSON.stringify({apiBase:'http://127.0.0.1:8765',defaultBase:'http://127.0.0.1:8765',version:'0.11.1'});},
+      getServerInfo:function(){return JSON.stringify({apiBase:'http://127.0.0.1:8765',defaultBase:'http://127.0.0.1:8765',version:'0.11.2'});},
       openServerSettings:function(){},getIncomingImages:function(){return JSON.stringify(window.__incomingPending);},ackIncomingImage:function(id){window.__ackIds.push(id);},
       saveImageToGallery:function(name,mime,b64){window.__savedGallery.push({name:name,mime:mime,len:String(b64||'').length,head:String(b64||'').slice(0,12)});return JSON.stringify({ok:true,name:name,bucket:'Pictures/Photo',uri:'content://mock/photo/'+window.__savedGallery.length});}
     }});"""
     cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": stub})
     cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && !document.querySelector('#libGrid .tile.pending')", 30, "seed library")
-    assert cdp.js("XY.APP_VERSION") == "0.11.1"
+    assert cdp.js("XY.APP_VERSION") == "0.11.2"
     # 注入一张网络来源照片（origin=online）到片单，模拟推荐自动导入后的网络作品。
     cdp.js("""new Promise((resolve,reject)=>{const c=document.createElement('canvas');c.width=640;c.height=480;const x=c.getContext('2d');const g=x.createLinearGradient(0,0,640,480);g.addColorStop(0,'#245c79');g.addColorStop(1,'#c4783f');x.fillStyle=g;x.fillRect(0,0,640,480);x.fillStyle='#fff';x.font='bold 64px sans-serif';x.fillText('WEB',210,270);c.toBlob(blob=>{if(!blob){reject(new Error('no blob'));return}const r=indexedDB.open('xianying-local-v1');r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result;const tx=db.transaction('items','readwrite');tx.objectStore('items').put({id:'online-save-test',title:'网络保存测试',filename:'web-test.jpg',imageBlob:blob,thumbBlob:blob,displayBlob:blob,origin:'online',provider:'Openverse',author:'测试作者',authorUrl:'',sourceUrl:'https://example.com/work',license:'CC0',note:'',favorite:false,status:'pending',tags:['测试'],groups:[],addedAt:'2026-12-19T12:00:00+08:00',annotatedAt:null,updatedAt:'2026-12-19T12:00:00+08:00',order:1000,demo:false});tx.oncomplete=()=>{db.close();resolve(true)};tx.onerror=()=>reject(tx.error)}}, 'image/jpeg',.9)})""")
     cdp.send("Page.reload"); cdp.wait("document.querySelectorAll('#libGrid .tile').length===10 && !document.querySelector('#libGrid .tile.pending')", 25, "library with online-origin item")
@@ -81,7 +81,7 @@ try:
     cdp.js("""(()=>{const e=document.querySelector('#libGrid');const mk=(t,x,y,b)=>new PointerEvent(t,{bubbles:true,cancelable:true,pointerId:8,pointerType:'touch',isPrimary:true,button:0,buttons:b,clientX:x,clientY:y});e.dispatchEvent(mk('pointerdown',260,500,1));e.dispatchEvent(mk('pointermove',560,502,1));e.dispatchEvent(mk('pointermove',900,504,1));e.dispatchEvent(mk('pointerup',900,504,0));return true})()""")
     cdp.wait("!!document.querySelector('#drawer .brand-logo') && document.querySelector('#drawer .brand-logo').complete && document.querySelector('#drawer .brand-logo').naturalWidth>0", 5, "drawer logo loaded")
     logo = cdp.js("(()=>{const img=document.querySelector('#drawer .brand-logo'),orb=document.querySelector('#drawer .brand-orb'),cs=getComputedStyle(img),os=getComputedStyle(orb);return {src:img.getAttribute('src'),nw:img.naturalWidth,nh:img.naturalHeight,w:cs.width,h:cs.height,fit:cs.objectFit,radius:os.borderRadius,brandAnim:getComputedStyle(document.querySelector('.drawer-brand')).animationName}})()")
-    assert logo["src"] == "icons/icon.svg?v=0.11.1" and logo["nw"] == logo["nh"] == 512 and logo["w"] == logo["h"] == "48px" and logo["fit"] == "contain" and logo["radius"] == "12px", logo
+    assert logo["src"] == "icons/icon.svg?v=0.11.2" and logo["nw"] == logo["nh"] == 512 and logo["w"] == logo["h"] == "48px" and logo["fit"] == "contain" and logo["radius"] == "12px", logo
     assert "uiRiseIn" in logo["brandAnim"], logo
     cdp.shot("v0108-01-drawer-logo.png", .3)
     print("✓ 侧栏 Logo：SVG 固有尺寸 512×512、48px 圆角方标、object-fit:contain 完整显示；抽屉内容带 uiRiseIn 入场", flush=True)
@@ -105,8 +105,8 @@ try:
     cdp.wait("(document.querySelector('.toast')?.innerText||'').includes('已保存 1 张到手机相册')", 5, "batch save toast")
     saved1 = cdp.js("window.__savedGallery[0]"); toast_batch = cdp.js("document.querySelector('.toast').innerText")
     assert saved1["name"].startswith("Photo_网络保存测试_") and saved1["name"].endswith(".jpg") and saved1["mime"] == "image/jpeg" and saved1["len"] > 1000, saved1
-    assert "跳过 1 张本机照片" in toast_batch, toast_batch
-    print(f"✓ 片库多选：仅本机时「保存到本地」disabled；混选含网络照片后启用，只写入 1 张 {saved1['name']}，跳过 1 张本机照片", flush=True)
+    assert "跳过 1 张相册已有" in toast_batch, toast_batch
+    print(f"✓ 片库多选：仅内置/已有照片时「保存到本地」disabled；混选含网络照片后启用，只写入 1 张 {saved1['name']}，跳过 1 张相册已有", flush=True)
     cdp.js("document.querySelector('[data-action=selectCancel]').click();true"); cdp.wait("document.querySelectorAll('#libGrid .tile.selected').length===0", 4, "cancel selection")
 
     # 3) 抽片长按：本机照片 → 提示无需保存，不弹分组；网络来源 → 调原生保存到相册，不弹分组。
@@ -138,7 +138,7 @@ try:
     anim = cdp.js("(()=>{const cs=(s)=>getComputedStyle(document.querySelector(s));const ms=v=>Math.max(...v.split(',').map(x=>parseFloat(x)||0));return {round:ms(cs('.round-btn').transitionDuration),corner:ms(cs('.viewer-corner').transitionDuration),dock:ms(cs('.dock-btn').transitionDuration)}})()")
     assert anim["round"] >= .15 and anim["corner"] >= .15 and anim["dock"] >= .2, anim
     print(f"✓ 全局动效：页面 viewEnterSoft({key_anim['dur']}s) + 图标 dockIconPop({key_anim['dockDur']}s) + 按钮/卡片/抽屉/弹层过渡均生效（native-android 下：{anim}）", flush=True)
-    print("PASS 6 checks · Photo v0.11.1 Logo / 保存到本地 / 全局动效", flush=True)
+    print("PASS 6 checks · Photo v0.11.2 Logo / 保存到本地 / 全局动效", flush=True)
 except Exception:
     import traceback; traceback.print_exc(); sys.exit(1)
 finally:

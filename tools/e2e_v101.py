@@ -87,7 +87,7 @@ try:
     cdp.send("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True, "screenWidth": 390, "screenHeight": 844})
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5}); cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     wait_library()
-    assert js("XY.APP_VERSION") == "0.11.1"
+    assert js("XY.APP_VERSION") == "0.11.2"
     print("✓ v0.10.4 加载完成", flush=True)
 
     # 1) 原生 IME：先制造一个 2.2 秒后触发的吐司重绘，再在定时器到点前聚焦片库搜索并组合拼音。
@@ -144,7 +144,7 @@ try:
     js("(()=>{const g=document.getElementById('libGrid');for(let i=0;i<2;i++)g.dispatchEvent(new WheelEvent('wheel',{deltaY:-120,ctrlKey:true,clientX:195,clientY:300,bubbles:true,cancelable:true}));})()")
     cdp.wait(f"document.getElementById('libGrid').dataset.cols==='{c0}'", 4, "restore columns")
 
-    # 3) v0.11.1 连续色相条：实际计算的整套背景渐变随色相连续变化。
+    # 3) v0.11.2 连续色相条：实际计算的整套背景渐变随色相连续变化。
     open_home('appearance')
     looks = {}
     for h in [0, 32, 152, 210, 280, 330]:

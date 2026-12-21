@@ -294,6 +294,54 @@ public class MainActivity extends Activity {
         return name;
     }
 
+    /* 判断某个文件当前是否真的还在系统相册：优先按显示名 + 原始字节大小精确匹配，排除待发布与回收站条目。 */
+    private String galleryImageStatusInternal(String rawName, long size) {
+        JSONObject result = new JSONObject();
+        try {
+            String name = rawName == null ? "" : rawName.trim();
+            if (name.isEmpty()) {
+                result.put("ok", false);
+                result.put("error", "empty_name");
+                return result.toString();
+            }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                result.put("ok", false);
+                result.put("reason", "legacy_storage_requires_permission");
+                return result.toString();
+            }
+            String selection = MediaStore.Images.Media.DISPLAY_NAME + " = ?";
+            ArrayList<String> args = new ArrayList<>();
+            args.add(name);
+            if (size > 0) {
+                selection += " AND " + MediaStore.Images.Media.SIZE + " = ?";
+                args.add(String.valueOf(size));
+            }
+            selection += " AND " + MediaStore.Images.Media.IS_PENDING + " = 0";
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                selection += " AND " + MediaStore.Images.Media.IS_TRASHED + " = 0";
+            }
+            int count = 0;
+            try (Cursor cursor = getContentResolver().query(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    new String[]{MediaStore.Images.Media._ID},
+                    selection,
+                    args.toArray(new String[0]),
+                    null)) {
+                if (cursor != null) count = cursor.getCount();
+            }
+            result.put("ok", true);
+            result.put("exists", count > 0);
+            result.put("count", count);
+            return result.toString();
+        } catch (Exception e) {
+            try {
+                result.put("ok", false);
+                result.put("error", e.getMessage() == null ? "gallery_query_failed" : e.getMessage());
+            } catch (Exception ignored) { /* noop */ }
+            return result.toString();
+        }
+    }
+
     private String saveImageToGalleryInternal(String rawName, String rawMime, String base64) {
         JSONObject result = new JSONObject();
         try {
@@ -857,6 +905,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String saveImageToGallery(String name, String mime, String base64) {
             return saveImageToGalleryInternal(name, mime, base64);
+        }
+
+        @JavascriptInterface
+        public String getGalleryImageStatus(String name, long size) {
+            return galleryImageStatusInternal(name, size);
         }
     }
 
