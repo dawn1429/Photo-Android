@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Photo v0.11.2 验收（桌面 Chrome 手机视口 + native-android）：
+"""Photo v0.11.3 验收（桌面 Chrome 手机视口 + native-android）：
 1) 侧边栏打开后：内部点击、长按、左滑/右滑都不能拖回或关闭；只有遮罩/返回键收起；
 2) 抽片手势提示条已彻底移除，按钮正常；
 3) 四套固定外观改为唯一一条 0–360° 色相条：连续变量、名称/角度、实时预览、取消还原、应用持久化、旧主题迁移。
@@ -68,17 +68,17 @@ try:
     cdp.send("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True, "screenWidth": 390, "screenHeight": 844})
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
     stub = """window.__savedGallery=[];Object.defineProperty(window,'XianyingAndroid',{configurable:true,value:{
-      getServerInfo:function(){return JSON.stringify({apiBase:'http://127.0.0.1:8765',defaultBase:'http://127.0.0.1:8765',version:'0.11.2'});},
+      getServerInfo:function(){return JSON.stringify({apiBase:'http://127.0.0.1:8765',defaultBase:'http://127.0.0.1:8765',version:'0.11.3'});},
       openServerSettings:function(){},getIncomingImages:function(){return '[]';},ackIncomingImage:function(){},saveImageToGallery:function(n,m,b){window.__savedGallery.push({n:n,m:m});return JSON.stringify({ok:true,name:n,bucket:'Pictures/Photo'});}
     }});"""
     cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": stub})
     cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && !document.querySelector('#libGrid .tile.pending')", 30, "seed library")
-    assert cdp.js("XY.APP_VERSION") == "0.11.2"
+    assert cdp.js("XY.APP_VERSION") == "0.11.3"
     base = cdp.js("({tone:document.getElementById('app').dataset.tone,hue:document.getElementById('app').dataset.hue,hasHue:Number.isFinite(XY.hueTheme(0).hue),h0:XY.hueTheme(0),h152:XY.hueTheme(152)})")
     assert base["tone"] == "hue" and base["hue"] == "210" and base["hasHue"], base
     assert base["h0"]["bgA"] != base["h152"]["bgA"] and base["h0"]["tint"] != base["h152"]["tint"]
-    print("✓ 默认主题：v0.11.2 新存档为 hue=210（月白蓝），主题由色相连续生成", flush=True)
+    print("✓ 默认主题：v0.11.3 新存档为 hue=210（月白蓝），主题由色相连续生成", flush=True)
 
     # 1) 打开侧边栏，验证内部点击/长按/左右滑动都不关闭，遮罩点击仍可关闭。
     cdp.js(SWIPE_DRAWER); cdp.wait("!!document.querySelector('#drawer')", 4, "drawer open"); time.sleep(.5)
@@ -111,6 +111,21 @@ try:
     cdp.wait("!document.querySelector('#drawer')", 4, "left swipe closes drawer")
     cdp.wait("document.getElementById('app') && !document.querySelector('.drawer-scrim')", 3, "drawer scrim removed")
     print("✓ 侧边栏内部向左滑 190px（超过阈值）：抽屉跟手左移并滑出关闭，遮罩一起移除", flush=True)
+    # 真实 Chrome/WebView 触摸管线：从侧栏可滚动列表区域起手，绝不能因 touch-action 被浏览器 pointercancel 而回弹。
+    cdp.js(SWIPE_DRAWER); cdp.wait("!!document.querySelector('#drawer')", 4, "drawer reopen for trusted touch swipe"); time.sleep(.5)
+    cdp.js("window.__drawerTouchEvents=[];['pointerdown','pointermove','pointerup','pointercancel'].forEach(t=>document.addEventListener(t,e=>{if(e.pointerType==='touch')window.__drawerTouchEvents.push({t:t,x:e.clientX});},true));true")
+    def _tp(x, y): return {"x": x, "y": y, "id": 1, "radiusX": 5, "radiusY": 5, "force": 1}
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [_tp(235, 430)]}); time.sleep(.03)
+    for x in (230, 222, 210, 195, 178, 160, 140, 118, 96, 75, 55, 40):
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [_tp(x, 431)]}); time.sleep(.018)
+    mid_drawer = cdp.js("(()=>{const d=document.querySelector('#drawer');return d?{left:Math.round(d.getBoundingClientRect().left),transform:d.style.transform,closing:d.classList.contains('is-closing')}:null})()")
+    assert mid_drawer and mid_drawer["left"] < -60 and "translate3d(-" in mid_drawer["transform"], mid_drawer
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    cdp.wait("!document.querySelector('#drawer') && !document.querySelector('.drawer-scrim')", 4, "trusted touch swipe closes drawer")
+    tev = cdp.js("window.__drawerTouchEvents.map(e=>e.t)")
+    assert tev.count("pointerdown") == 1 and tev.count("pointerup") == 1 and tev.count("pointercancel") == 0 and tev.count("pointermove") >= 8, tev
+    print(f"✓ 真实触摸管线（Input.dispatchTouchEvent）：在侧栏列表滚动区域左滑跟手（mid left={mid_drawer['left']}px），产生 {tev.count('pointermove')} 次 move + pointerup + 0 次 pointercancel，动画结束后抽屉正常移除", flush=True)
+    time.sleep(.42)  # 等防误触 click 抑制窗口结束，再点下一张照片
 
     # 2) 抽片提示条已移除。
     cdp.js("document.querySelector('#libGrid .tile').click();true")
@@ -160,10 +175,10 @@ try:
         assert got_tone == "hue" and got_hue == exp, (tone, got_tone, got_hue, exp)
     cdp.send("Page.reload"); cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && document.getElementById('app').dataset.hue==='152'", 20, "reload keeps hue 152")
     persisted = cdp.js("({hue:document.getElementById('app').dataset.hue,tint:document.getElementById('app').style.getPropertyValue('--tint').trim(),version:XY.APP_VERSION})")
-    assert persisted["hue"] == "152" and persisted["tint"] == live152["tint"] and persisted["version"] == "0.11.2", persisted
+    assert persisted["hue"] == "152" and persisted["tint"] == live152["tint"] and persisted["version"] == "0.11.3", persisted
     cdp.shot("v0109-06-reloaded-hue-152.png", .35)
     print("✓ 色相实时预览：取消回退 210°；应用 152° 松青绿后 localStorage 记录 hue/tone=hue；旧四套迁移 jade152/amber32/silver210/graphite222；重载仍为 hue152 且 tint 相同", flush=True)
-    print("PASS 6 checks · Photo v0.11.2 侧栏防误关 / 移除抽片提示 / 连续色相条", flush=True)
+    print("PASS 6 checks · Photo v0.11.3 侧栏防误关 / 移除抽片提示 / 连续色相条", flush=True)
 except Exception:
     import traceback; traceback.print_exc(); sys.exit(1)
 finally:

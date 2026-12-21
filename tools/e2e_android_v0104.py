@@ -66,14 +66,14 @@ try:
     cdp.send("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True, "screenWidth": 390, "screenHeight": 844})
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
     stub = """window.__incomingPending=[];window.__ackIds=[];Object.defineProperty(window,'XianyingAndroid',{configurable:true,value:{
-      getServerInfo:function(){return JSON.stringify({apiBase:'http://192.168.1.126:8765',defaultBase:'http://192.168.1.126:8765',version:'0.11.2'});},
+      getServerInfo:function(){return JSON.stringify({apiBase:'http://192.168.1.126:8765',defaultBase:'http://192.168.1.126:8765',version:'0.11.3'});},
       openServerSettings:function(){},getIncomingImages:function(){return JSON.stringify(window.__incomingPending);},
       ackIncomingImage:function(id){window.__ackIds.push(id);window.__incomingPending=window.__incomingPending.filter(function(x){return x.id!==id;});}
     }});"""
     cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": stub})
     cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     cdp.wait(IDLE % 9, 30, "seed library")
-    assert cdp.js("XY.APP_VERSION") == "0.11.2"
+    assert cdp.js("XY.APP_VERSION") == "0.11.3"
     style = cdp.js("(()=>{const s=getComputedStyle(document.querySelector('.search-bar')),a=getComputedStyle(document.querySelector('.ambient')),t=getComputedStyle(document.querySelector('.tile'));return {backdrop:s.backdropFilter||s.webkitBackdropFilter,shadow:s.boxShadow,anim:a.animationName,filter:a.filter,tileAnim:t.animationName,tileTransition:t.transitionDuration}})()")
     assert style["backdrop"] == "none" and style["shadow"] == "none" and style["anim"] == "none" and style["filter"] == "none" and style["tileAnim"] == "none" and float(style["tileTransition"].split(",")[0].rstrip("s")) >= .1, style
     print("✓ 轻量玻璃：native-android 生效；毛玻璃/阴影/持续光晕关闭，保留轻量按压/淡入过渡", flush=True)
@@ -215,9 +215,9 @@ try:
     assert migrated_tile["src"] == "blob:" and migrated_tile["w"] <= 720, migrated_tile
     print(f"✓ 旧版迁移：Base64 记录自动转为 {migrate['imageBytes']} B Blob + {migrate['thumbBytes']} B 缩略图；批注/收藏保留，片单改走缩放后的 blob: 缩略图", flush=True)
     sw = (ROOT / "sw.js").read_text(encoding="utf-8")
-    assert "photo-shell-v0.11.2" in sw and "url.pathname.startsWith('/incoming/')" in sw and "startsWith('/api/')" in sw
+    assert "photo-shell-v0.11.3" in sw and "url.pathname.startsWith('/incoming/')" in sw and "startsWith('/api/')" in sw
     print("✓ 分享/拖放桥：2 张图以 Blob+缩略图入库并 ack；坏图也出队不阻塞；SW 明确跳过 /incoming 与 /api 缓存", flush=True)
-    print("PASS 10 checks · Photo Android v0.11.2 (desktop WebView bridge simulation)", flush=True)
+    print("PASS 10 checks · Photo Android v0.11.3 (desktop WebView bridge simulation)", flush=True)
 except Exception:
     import traceback; traceback.print_exc(); sys.exit(1)
 finally:

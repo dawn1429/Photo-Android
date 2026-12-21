@@ -96,9 +96,9 @@ try:
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5}); cdp.send("Page.navigate", {"url": BASE})
     wait_library()
     cfg = js("({v:XY.APP_VERSION,hue:document.querySelector('#app').dataset.hue,tone:document.querySelector('#app').dataset.tone})")
-    assert cfg["v"] == "0.11.2" and cfg["tone"] == "hue" and cfg["hue"] == "210", cfg
+    assert cfg["v"] == "0.11.3" and cfg["tone"] == "hue" and cfg["hue"] == "210", cfg
     assert js("getComputedStyle(document.querySelector('.lib-top .clear-btn')).display") == "none", "未搜索时清空按钮不应占位"
-    print("✓ v0.11.2 加载完成：默认月白蓝 hue=210，连续色相条取代固定四套外观", flush=True)
+    print("✓ v0.11.3 加载完成：默认月白蓝 hue=210，连续色相条取代固定四套外观", flush=True)
     cdp.shot("v10-01-library-hue210.png")
 
     # 1) 片单搜索：中文输入法组合期间不重建；提交/清除保持同一输入节点与焦点。
@@ -147,7 +147,7 @@ try:
     print(f"✓ 滚轮/双指缩放锚点：{c0}→{int(c0)-1} 列纵向锚点偏差 {zin['dy']}px，缩回 {c0} 列偏差 {zout['dy']}px，缩略图节点未重建", flush=True)
     js("document.getElementById('libGrid').scrollTop=0")
 
-    # 3) v0.11.2 连续色相条：无固定色卡，拖动/输入任意色相实时改变整套暗房；应用后持久化。
+    # 3) v0.11.3 连续色相条：无固定色卡，拖动/输入任意色相实时改变整套暗房；应用后持久化。
     open_home('appearance')
     assert js("document.querySelectorAll('.tone-card,.tone-grid').length") == 0
     assert js("document.getElementById('hueRange').type==='range' && document.getElementById('hueRange').min==='0' && document.getElementById('hueRange').max==='360' && document.getElementById('hueRange').step==='1'"), "hue range 0..360"

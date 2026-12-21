@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Photo v0.11.2 专业直方图验收（桌面 Chrome 手机视口 + native-android）：
+"""Photo v0.11.3 专业直方图验收（桌面 Chrome 手机视口 + native-android）：
 - 1360×360 画布、256 档采样、Rec.709 亮度 L + R/G/B 四通道与图例；
 - 实际彩色像素分布、平均亮度/暗部溢出/高光溢出统计与无障碍标签；
 - 不同照片产生不同均值；纯黑/纯白合成图触发暗部/高光裁切警示；
@@ -66,11 +66,11 @@ try:
     cdp = CDP(page["webSocketDebuggerUrl"]); cdp.send("Page.enable"); cdp.send("Runtime.enable")
     cdp.send("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True, "screenWidth": 390, "screenHeight": 844})
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
-    stub = """Object.defineProperty(window,'XianyingAndroid',{configurable:true,value:{getServerInfo:function(){return JSON.stringify({apiBase:'http://127.0.0.1:8765',defaultBase:'http://127.0.0.1:8765',version:'0.11.2'});},openServerSettings:function(){},getIncomingImages:function(){return '[]';},ackIncomingImage:function(){},saveImageToGallery:function(n,m,b){return JSON.stringify({ok:true,name:n,bucket:'Pictures/Photo'});}}});"""
+    stub = """Object.defineProperty(window,'XianyingAndroid',{configurable:true,value:{getServerInfo:function(){return JSON.stringify({apiBase:'http://127.0.0.1:8765',defaultBase:'http://127.0.0.1:8765',version:'0.11.3'});},openServerSettings:function(){},getIncomingImages:function(){return '[]';},ackIncomingImage:function(){},saveImageToGallery:function(n,m,b){return JSON.stringify({ok:true,name:n,bucket:'Pictures/Photo'});}}});"""
     cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": stub})
     cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && !document.querySelector('#libGrid .tile.pending')", 30, "seed library")
-    assert cdp.js("XY.APP_VERSION") == "0.11.2", cdp.js("XY.APP_VERSION")
+    assert cdp.js("XY.APP_VERSION") == "0.11.3", cdp.js("XY.APP_VERSION")
 
     # 1) 第一张演示图：打开详情，检查专业直方图结构与真实绘制。
     cdp.js("document.querySelector('#libGrid .tile').click();true")
@@ -124,7 +124,7 @@ try:
     assert land["panel"] and land["card"] and land["card"]["bottom"] <= land["panel"]["bottom"] + 1 and land["cssHeight"] >= 45 and land["cssHeight"] <= 60, (land["card"], land["panel"], land["cssHeight"])
     cdp.shot("v0110-04-landscape-histogram.png", .3)
     print(f"✓ 横屏 844×390：直方图仍可读（画布高 {land['cssHeight']:.0f}px、卡片不超出详情坞）", flush=True)
-    print("PASS 5 checks · Photo v0.11.2 专业摄影直方图", flush=True)
+    print("PASS 5 checks · Photo v0.11.3 专业摄影直方图", flush=True)
 except Exception:
     import traceback; traceback.print_exc(); sys.exit(1)
 finally:

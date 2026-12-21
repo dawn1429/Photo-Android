@@ -9,9 +9,9 @@
 | 项目 | 信息 |
 |---|---|
 | 应用名 / 平台 | **Photo 安卓版** · Android 8.0+（minSdk 26 / targetSdk 34） |
-| 最新版本 | **v0.11.2**（versionCode 112） |
-| 安装包 | [`dist/Photo-v0.11.2-android.apk`](dist/Photo-v0.11.2-android.apk) · 1,252,715 字节（约 1.19 MB） |
-| SHA-256 | `D00663CEAAE826D193F718EB744B82E37EB58CF673968594A804DCDF8B4DECBF` |
+| 最新版本 | **v0.11.3**（versionCode 113） |
+| 安装包 | [`dist/Photo-v0.11.3-android.apk`](dist/Photo-v0.11.3-android.apk) · 1,252,727 字节（约 1.19 MB） |
+| SHA-256 | `E70BD201C495F14DB29B59762F9B81DC02DA83C4251741D6705FBA418964827D` |
 | 签名 / 对齐 | APK Signature Scheme v2 验签通过 · `zipalign -c 4` 通过 |
 | 包名 | `com.xianying.darkroom`（应用名 `Photo`） |
 
@@ -32,7 +32,7 @@
 
 ### 1. 手机直接安装
 
-1. 下载 [`Photo-v0.11.2-android.apk`](dist/Photo-v0.11.2-android.apk) 到 Android 手机。
+1. 下载 [`Photo-v0.11.3-android.apk`](dist/Photo-v0.11.3-android.apk) 到 Android 手机。
 2. 允许「安装未知来源应用」，完成系统安装验证即可安装。
 3. 打开后即可离线使用片库/抽片/外观/直方图；如需在线推荐，继续下一步。
 
@@ -47,7 +47,7 @@ python server.py --port 8765 --host 0.0.0.0
 - 电脑浏览器打开 <http://127.0.0.1:8765/>；手机同一 Wi‑Fi 用 `http://电脑局域网IP:8765/`。
 - 不能用 `python -m http.server` 代替，推荐/代理需要 `/api/search`、`/api/image` 端点。
 - 在线检索由运行 `server.py` 的电脑发起；访问海外索引需电脑网络可达（可开代理/VPN 后重试）。
-- 页面壳缓存为 `photo-shell-v0.11.2`；若浏览器仍显示旧版，刷新一次。
+- 页面壳缓存为 `photo-shell-v0.11.3`；若浏览器仍显示旧版，刷新一次。
 
 ### 3. 从源码构建 Android APK
 
@@ -66,7 +66,13 @@ python server.py --port 8765 --host 0.0.0.0
 | `tools/` `tests/` | 自动回归脚本、构建与图标生成脚本；大体积 DNG 私有样张不随仓库发布 |
 | `screenshots/` | 精选桌面验收与安卓真机截图 |
 
-## 最新更新 v0.11.2
+## 最新更新 v0.11.3
+
+- **修复侧边栏左滑关闭失败/反复回弹**：真实触摸下，侧栏滚动列表 `.drawer-scroll` 的 `touch-action` 仍为 `auto`，浏览器在第 3 次移动后发出 `pointercancel` 并弹回抽屉。现为 `.drawer .drawer-scroll{touch-action:pan-y}`：竖向继续原生滚动，横向交给 JS 跟手拖动。
+- 用 Chrome `Input.dispatchTouchEvent` 真实触摸管线复现并验证：拖动过程 left=-25→-180px 跟手，12 次 pointermove + pointerup + **0 次 pointercancel**，松手后约 0.25s 滑出移除；已写入 `e2e_v0109.py` 防回归。
+- 最新安卓版 APK 1,252,727 字节，v2 验签/zipalign/内嵌源码哈希通过；全量 **15 个脚本通过**。当前 ADB 无设备连接，真机待连接后覆盖安装。详见 [`docs/v0.11.3更新说明.md`](docs/v0.11.3更新说明.md)。
+
+### v0.11.2：本地原图删除后可找回保存
 
 - **修复本地导入照片在相册原图被删除后仍提示“本地已有”**：新增原生 MediaStore 实时查询 `getGalleryImageStatus(displayName, size)`，按原始文件名＋字节大小核对，排除待发布与回收站条目；片库多选按钮动态置灰/启用，抽片长按保存前强制重查。
 - **真正找回相册**：相册原图缺失时，普通本地图片优先以 `imageBlob` **原始字节**（保持原格式/原画质）写回 `Pictures/Photo`；记录 `galleryBackup`（保存文件名＋大小）到 IndexedDB，下一次查询核对副本，若副本再被删除仍可再次保存。
@@ -148,6 +154,12 @@ python server.py --port 8765 --host 0.0.0.0
 - **侧滑返回不再层层触发退出**：原生 `onBackPressed()` 先调用网页的 `XianyingBack()` 逐层消费——自定义图源表单 → 分组弹窗 → 外观/图源弹层 → 分类/批量/确认框 → 批注或详情/管理弹层 → 侧栏 → 多选 → 抽片 → 最后才回到片单/推荐根界面。只有根界面返回 `false` 时原生才累计 2 秒内再次返回退出；关闭任一中间层都会清零退出计时，不弹“再滑一次返回退出”。
 - **系统分享识别**：APK 清单注册 `ACTION_SEND` / `ACTION_SEND_MULTIPLE`（`image/*` 及 `text/uri-list`）与 `ACTION_VIEW`（`content://` / `file://` 图片），桌面显示「Photo」，系统分享目标显示「导入到 Photo」。相册分享/打开方式进入后立即接收原图 URI，网页通过同源本地流读入并存入片单（未分组），坏图也出队并提示，不卡住后续分享。
 - **超级拖放**：WebView 注册 `OnDragListener`，支持单张/多张、`ClipData` 的 URI、`text/uri-list`、嵌套 Intent、裸文件路径及 `*/*` 描述；在 `ACTION_DROP` 申请临时 `DragAndDropPermissions`，导入完成后释放；只接受图片 MIME 或可解析的图片扩展名。OriginOS 分屏/小窗下将相册图片拖到 Photo 走标准 Android 跨应用拖放。
+
+### v0.11.3：修复真实触摸下侧栏左滑被 pointercancel 弹回
+
+- 复现：CDP 真实 touchStart/move/end 在侧栏列表区 `(235,430)` 左滑；修复前第3次移动后 `pointercancel`，抽屉回弹。
+- 根因：滚动容器 `.drawer-scroll` 的 `touch-action:auto` 优先参与手势仲裁；修复：`css/v105.css` 增加 `.drawer .drawer-scroll{touch-action:pan-y}`。
+- 验证：修复后拖动中 left=-25→-180px、12 moves、0 cancel、pointerup 后 from `--drawer-dx` 滑出并移除；v0109 PASS 6，全量15脚本通过。APK 1,252,727B，SHA-256 `E70BD201C495F14DB29B59762F9B81DC02DA83C4251741D6705FBA418964827D`。
 
 ### v0.11.2：本地副本在原图删除后仍可重新保存
 

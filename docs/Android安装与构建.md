@@ -1,14 +1,24 @@
-# Photo Android APK · 安装与构建（v0.11.2）
+# Photo Android APK · 安装与构建（v0.11.3）
 
-版本：`0.11.2`（versionCode `112`） · 包名：`com.xianying.darkroom` · 桌面名：**Photo（安卓版）**
+版本：`0.11.3`（versionCode `113`） · 包名：`com.xianying.darkroom` · 桌面名：**Photo（安卓版）**
 
-安装包：[`dist/Photo-v0.11.2-android.apk`](../dist/Photo-v0.11.2-android.apk)
+安装包：[`dist/Photo-v0.11.3-android.apk`](../dist/Photo-v0.11.3-android.apk)
 
-- 大小：1,252,715 字节（约 1.19 MB）
-- SHA-256：`d00663ceaae826d193f718eb744b82e37eb58cf673968594a804dcdf8b4decbf`
-- 校验文件：[`dist/Photo-v0.11.2-android.sha256`](../dist/Photo-v0.11.2-android.sha256)
+- 大小：1,252,727 字节（约 1.19 MB）
+- SHA-256：`e70bd201c495f14db29b59762f9b81dc02da83c4251741d6705fba418964827d`
+- 校验文件：[`dist/Photo-v0.11.3-android.sha256`](../dist/Photo-v0.11.3-android.sha256)
 - 签名：本地发布密钥 RSA 2048，APK Signature Scheme v2 验签通过，`zipalign -c 4` 通过；证书与旧版相同，可覆盖升级并保留数据
 - 系统要求：Android 8.0+（minSdk 26，targetSdk 34，compileSdk 35）
+
+## v0.11.3：真实触摸下侧栏左滑关闭修复
+
+- 修复 `.drawer-scroll` 的 `touch-action:auto` 导致浏览器 `pointercancel` 回弹：增加 `.drawer .drawer-scroll{touch-action:pan-y}`。
+- 真实 CDP 触摸管线复现前：第3次移动 pointercancel 回弹；修复后：12 moves/0 cancel、跟手至-180px、松手滑出 0.25s 移除。`e2e_v0109.py` PASS 6；全量15脚本通过。
+- APK 已构建验签；本轮 ADB 设备列表为空未连接真机，连接到电脑后可直接安装最新 APK。详见 [`v0.11.3更新说明.md`](v0.11.3更新说明.md)。
+
+---
+
+v0.11.2 及更早记录如下。
 
 ## v0.11.2：本地导入副本在原图删除后可重新保存
 

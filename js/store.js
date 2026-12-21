@@ -1,4 +1,4 @@
-/* Photo v0.11.2 · 本机持久化。新图片以 Blob（原图 + 缩略图 + 2560px 显示图）存入 IndexedDB，旧 dataURL 记录原样兼容；
+/* Photo v0.11.3 · 本机持久化。新图片以 Blob（原图 + 缩略图 + 2560px 显示图）存入 IndexedDB，旧 dataURL 记录原样兼容；
    设置/分组/图源偏好写入 localStorage。 */
 (function () {
   'use strict';
@@ -150,7 +150,7 @@
     try {
       const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
       if (!raw || typeof raw !== 'object') return base;
-      // v0.11.2：四套固定外观合并为一条连续色相条；旧存档按最接近的旧主题色相迁移一次。
+      // v0.11.3：四套固定外观合并为一条连续色相条；旧存档按最接近的旧主题色相迁移一次。
       if (raw.hue !== null && raw.hue !== '' && Number.isFinite(+raw.hue)) base.hue = XY.normalizeHue(raw.hue);
       else if (raw.tone in XY.TONE_HUES) base.hue = XY.TONE_HUES[raw.tone];
       base.tone = 'hue';

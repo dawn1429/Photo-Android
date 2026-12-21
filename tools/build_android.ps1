@@ -32,10 +32,10 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 if ($Variant -eq 'release') {
     $built = Join-Path $root 'android\app\build\outputs\apk\release\app-release.apk'
-    $target = Join-Path $root 'dist\Photo-v0.11.2-android.apk'
+    $target = Join-Path $root 'dist\Photo-v0.11.3-android.apk'
 } else {
     $built = Join-Path $root 'android\app\build\outputs\apk\debug\app-debug.apk'
-    $target = Join-Path $root 'dist\Photo-v0.11.2-android-debug.apk'
+    $target = Join-Path $root 'dist\Photo-v0.11.3-android-debug.apk'
 }
 Copy-Item -LiteralPath $built -Destination $target -Force
 $hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash

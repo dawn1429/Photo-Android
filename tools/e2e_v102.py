@@ -81,7 +81,7 @@ try:
     cdp.send("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True, "screenWidth": 390, "screenHeight": 844})
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5}); cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && [...document.querySelectorAll('#libGrid .tile img')].every(i=>i.complete&&i.naturalWidth>0)", 25, "seed library")
-    assert js("XY.APP_VERSION") == "0.11.2", js("XY.APP_VERSION")
+    assert js("XY.APP_VERSION") == "0.11.3", js("XY.APP_VERSION")
     assert "Bing 图片索引" in js("XY.SOURCE_NOTES.instagram") and "不能保证是 X 作品" in js("XY.SOURCE_NOTES.x"), "来源说明必须如实标明索引而非站内直连"
     print("✓ v0.10.4 加载完成：本机片单 9 张；Instagram/X 来源说明已如实标为 Bing 图片索引", flush=True)
 
