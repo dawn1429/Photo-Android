@@ -1,7 +1,7 @@
-/* Photo v0.11.3 · 本地应用壳离线缓存。联网检索、图片代理与系统分享的本地流属于实时数据，不写入离线壳缓存。 */
-const CACHE = 'photo-shell-v0.11.3';
+/* Photo v0.19.0 · 本地应用壳离线缓存。联网检索、图片代理与系统分享的本地流属于实时数据，不写入离线壳缓存。 */
+const CACHE = 'photo-shell-v0.19.0';
 const ASSETS = [
-  './', './index.html', './css/app.css', './css/v07.css', './css/v08.css', './css/v09.css', './css/v10.css', './css/v105.css', './css/android-lite.css', './js/config.js', './js/store.js', './js/media.js', './js/providers.js', './js/app.js',
+  './', './index.html', './css/app.css', './css/v07.css', './css/v08.css', './css/v09.css', './css/v10.css', './css/v105.css', './css/v12.css', './css/v13.css', './css/v14.css', './css/tinge.css', './css/android-lite.css', './js/config.js', './js/store.js', './js/media.js', './js/providers.js', './js/app.js', './js/tinge-engine.js', './js/tinge-shell.js', './js/tinge-app.js',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
   './assets/demo/p29.jpg', './assets/demo/p250.jpg', './assets/demo/p257.jpg', './assets/demo/p320.jpg', './assets/demo/p433.jpg',
   './assets/demo/p669.jpg', './assets/demo/p743.jpg', './assets/demo/p978.jpg', './assets/demo/p1027.jpg',

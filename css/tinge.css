@@ -1,0 +1,547 @@
+/* tinge.css · Photo 风格调色界面（单屏：无圆角大图 + 追色 / 调整·裁剪 统一面板 + 纯图标 Dock） */
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+input{font:inherit;color:inherit}
+img{display:block}
+::-webkit-scrollbar{width:0;height:0}
+[hidden]{display:none!important}
+
+/* ───────── 调色界面外框（Shadow DOM 内；宿主 #tingeLayer 由 Photo 对齐到主框并裁好圆角，颜色变量继承 #app） ───────── */
+.phone{
+  position:relative;width:100%;height:100%;display:block;overflow:hidden;isolation:isolate;color:#eff6fb;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","HarmonyOS Sans SC","MiSans","Noto Sans SC","Microsoft YaHei",sans-serif;
+  user-select:none;-webkit-user-select:none;color-scheme:dark;
+  background:
+    radial-gradient(120% 58% at 12% 0%,rgba(var(--tint),.23),transparent 62%),
+    radial-gradient(100% 55% at 96% 28%,rgba(var(--glow),.13),transparent 64%),
+    radial-gradient(110% 72% at 40% 108%,rgba(var(--tint),.10),transparent 68%),
+    linear-gradient(158deg,var(--bgA) 0%,var(--bgB) 100%);
+}
+.ambient{position:absolute;inset:-20%;z-index:-1;pointer-events:none;opacity:.85;
+  background:
+    radial-gradient(38% 32% at 22% 24%,rgba(var(--tint),.19),transparent 72%),
+    radial-gradient(32% 28% at 82% 12%,rgba(var(--glow),.13),transparent 72%),
+    radial-gradient(45% 38% at 68% 88%,rgba(var(--tint),.075),transparent 74%);
+  animation:breathe 11s ease-in-out infinite alternate}
+@keyframes breathe{from{transform:translate3d(-2%,-1%,0) scale(1)}to{transform:translate3d(2%,1.5%,0) scale(1.06)}}
+.ic{display:inline-block;width:22px;height:22px;flex:none;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* ───────── 顶部栏 ───────── */
+.grade-top{position:absolute;z-index:24;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:max(14px,env(safe-area-inset-top)) 16px 10px;pointer-events:none}
+.grade-top>*{pointer-events:auto}
+.rbtn{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;color:rgba(240,248,252,.92);
+  background:linear-gradient(145deg,rgba(var(--tint),.20),rgba(var(--tint),.07));
+  border:1px solid rgba(var(--tint),.36);-webkit-backdrop-filter:blur(20px) saturate(120%);backdrop-filter:blur(20px) saturate(120%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.46),0 8px 20px rgba(0,0,0,.26);transition:transform .16s,background .2s}
+.rbtn:active{transform:scale(.92)}
+.rbtn .ic{width:19px;height:19px}
+.top-title{position:absolute;left:50%;top:50%;transform:translate(-50%,-42%);text-align:center;pointer-events:none;line-height:1.15;text-shadow:0 2px 14px rgba(0,0,0,.5)}
+.top-title b{display:block;font-size:15.5px;font-weight:690;letter-spacing:.16em;color:#f4f9fc;padding-left:.16em}
+.top-title small{display:block;margin-top:3px;font-size:8.5px;font-weight:600;letter-spacing:.26em;color:rgba(222,238,250,.52);padding-left:.26em}
+.top-right{display:flex;align-items:center;gap:8px;margin-left:auto}
+.save-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:40px;padding:0 17px;border-radius:20px;font-size:13px;font-weight:690;letter-spacing:.06em;color:#071018;
+  background:linear-gradient(150deg,#f7fbfd 0%,#d5e0e9 46%,#a9bac9 100%);border:1px solid rgba(255,255,255,.86);
+  box-shadow:inset 0 1px 0 #fff,0 9px 24px rgba(0,0,0,.32),0 0 22px rgba(var(--glow),.16);transition:transform .16s,filter .16s}
+.save-btn:active{transform:scale(.95)}
+.save-btn .ic{width:15px;height:15px;stroke-width:2}
+.phone.busy .save-btn{filter:grayscale(.5) brightness(.8);opacity:.65;pointer-events:none}
+
+/* ───────── 主图舞台：大图不套圆角、左右铺满 ───────── */
+.stage{position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;padding:60px 0 calc(var(--sheet-h,0px) + 12px);
+  transition:padding-bottom .46s cubic-bezier(.22,.92,.24,1)}
+.photo-wrap{position:relative;flex:none;width:100%;height:100%;border-radius:0;overflow:hidden;background:#05090d;border:0;box-shadow:none;
+  transition:width .46s cubic-bezier(.22,.92,.24,1),height .46s cubic-bezier(.22,.92,.24,1);
+  animation:photoIn .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes photoIn{from{opacity:.4;transform:scale(.985) translateY(6px)}to{opacity:1;transform:none}}
+.orig-canvas,.view-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.orig-canvas{z-index:0}
+.view-canvas{z-index:1;transition:opacity .14s ease}
+.photo-wrap::after{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;
+  background:linear-gradient(180deg,rgba(3,7,11,.26) 0%,transparent 16%,transparent 70%,rgba(3,7,11,.5) 100%)}
+.phone.comparing .view-canvas{opacity:0}
+.phone.comparing .photo-wrap::after{background:linear-gradient(180deg,rgba(3,7,11,.16) 0%,transparent 18%,transparent 82%,rgba(3,7,11,.24) 100%)}
+
+/* 换一张待调色照片（仅本次编辑，不写入片库） */
+.swap-chip{position:absolute;z-index:5;top:10px;right:10px;display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 11px 0 9px;border-radius:15px;font-size:10.5px;font-weight:600;letter-spacing:.04em;color:rgba(240,248,252,.93);
+  background:rgba(8,15,22,.46);border:1px solid rgba(255,255,255,.22);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 6px 16px rgba(0,0,0,.26);transition:transform .16s,background .2s,opacity .18s}
+.swap-chip:active{transform:scale(.94)}
+.swap-chip .ic{width:13px;height:13px;stroke-width:2}
+
+/* 当前风格读数 */
+.look-chip{position:absolute;z-index:4;left:10px;bottom:10px;display:inline-flex;align-items:center;gap:7px;padding:6px 11px 6px 9px;border-radius:15px;font-size:10.5px;font-weight:560;letter-spacing:.03em;color:rgba(240,248,252,.9);max-width:calc(100% - 20px);
+  background:rgba(8,15,22,.48);border:1px solid rgba(255,255,255,.2);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:inset 0 1px 0 rgba(255,255,255,.2);transition:opacity .22s,transform .22s}
+.look-chip i{width:5px;height:5px;border-radius:50%;background:#f5fafd;box-shadow:0 0 7px #fff;flex:none}
+.look-chip b{font-weight:660;white-space:nowrap}
+.look-chip span{color:rgba(226,241,251,.72);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.phone.cropping .look-chip,.phone.cropping .swap-chip{opacity:0;visibility:hidden;transform:translateY(4px);pointer-events:none}
+
+/* 对比原图角标 */
+.compare-tag{position:absolute;z-index:7;top:12px;left:50%;transform:translate(-50%,-6px);padding:5px 12px;border-radius:14px;font-size:10.5px;font-weight:650;letter-spacing:.12em;color:#f5fafd;
+  background:rgba(5,10,16,.74);border:1px solid rgba(255,255,255,.28);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s}
+.phone.comparing .compare-tag{opacity:1;transform:translate(-50%,0)}
+
+/* 裁剪框：细白描边 + 三分参考线 + 框外压暗，无角点手柄（在裁剪模式里显示整张图 + 可拖动框） */
+.crop-frame{position:absolute;z-index:6;left:0;top:0;width:100%;height:100%;border:1.5px solid rgba(255,255,255,.94);border-radius:0;pointer-events:none;opacity:0;transition:opacity .2s ease;
+  box-shadow:0 0 0 999px rgba(3,7,11,.56),0 0 0 1px rgba(0,0,0,.35);
+  background-image:
+    linear-gradient(90deg,transparent calc(33.333% - .5px),rgba(255,255,255,.34) calc(33.333% - .5px),rgba(255,255,255,.34) 33.333%,transparent 33.333%,transparent calc(66.666% - .5px),rgba(255,255,255,.34) calc(66.666% - .5px),rgba(255,255,255,.34) 66.666%,transparent 66.666%),
+    linear-gradient(180deg,transparent calc(33.333% - .5px),rgba(255,255,255,.34) calc(33.333% - .5px),rgba(255,255,255,.34) 33.333%,transparent 33.333%,transparent calc(66.666% - .5px),rgba(255,255,255,.34) calc(66.666% - .5px),rgba(255,255,255,.34) 66.666%,transparent 66.666%)}
+.phone.cropping .crop-frame{opacity:1}
+
+/* 裁剪拖动提示 */
+.crop-hint{position:absolute;z-index:8;left:50%;bottom:10px;transform:translate(-50%,6px);display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 12px;border-radius:14px;font-size:10px;font-weight:600;letter-spacing:.04em;color:rgba(240,248,252,.9);white-space:nowrap;opacity:0;pointer-events:none;
+  background:rgba(8,15,22,.54);border:1px solid rgba(255,255,255,.2);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:inset 0 1px 0 rgba(255,255,255,.2);transition:opacity .22s,transform .22s}
+.crop-hint .ic{width:12px;height:12px}
+.phone.cropping .crop-hint{opacity:1;transform:translate(-50%,0)}
+.photo-wrap{touch-action:none}
+.phone:not(.cropping) .photo-wrap{cursor:pointer}
+.phone.collapsed .photo-wrap{cursor:pointer}
+.phone.cropping .photo-wrap{cursor:grab}
+.phone.cropping .photo-wrap:active,.phone.dragging-crop .photo-wrap{cursor:grabbing}
+.phone.dragging-crop .crop-frame{opacity:.82}
+.phone.dragging-crop .crop-hint{opacity:0}
+
+/* ───────── 下方统一面板：追色 / 调整 合在一张面板里（标签 + 横向分页） ───────── */
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:20;display:flex;flex-direction:column;gap:7px;padding:9px 16px max(14px,env(safe-area-inset-bottom));
+  border-radius:32px 32px 0 0;border:1px solid rgba(var(--tint),.34);border-bottom:0;
+  background:linear-gradient(168deg,rgba(var(--tint),.13) 0%,rgba(20,31,43,.88) 34%,rgba(8,14,20,.96) 100%);
+  -webkit-backdrop-filter:blur(34px) saturate(120%);backdrop-filter:blur(34px) saturate(120%);
+  box-shadow:0 -24px 54px rgba(0,0,0,.46),inset 0 1px 0 rgba(255,255,255,.46),inset 0 0 0 .5px rgba(255,255,255,.06);
+  transform:translate3d(0,0,0);will-change:transform;transition:transform .46s cubic-bezier(.22,.92,.24,1);
+  animation:sheetIn .5s cubic-bezier(.2,.8,.2,1)}
+@keyframes sheetIn{from{transform:translateY(26px);opacity:.5}to{transform:none;opacity:1}}
+.phone.collapsed .sheet{transform:translate3d(0,105%,0)}
+.sheet-handle{width:40px;height:4px;border-radius:2px;background:rgba(var(--tint),.42);margin:0 auto;flex:none}
+
+/* 面板头：追色 / 调整 两个文字标签（像窗口标签）；指示条随点击 / 滑动跟手移动 */
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;height:30px;margin-bottom:6px;padding:0 2px;flex:none;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.ptabs{position:relative;display:flex;align-items:center;gap:2px;height:30px}
+.ptab-ink.anim{transition:transform .46s cubic-bezier(.3,1.24,.42,1),width .46s cubic-bezier(.3,1.24,.42,1),opacity .2s ease}
+.ptab{position:relative;z-index:1;height:30px;padding:0 14px;border-radius:15px;font-size:15.5px;font-weight:640;letter-spacing:.09em;color:rgba(222,237,249,.5);transition:color .3s ease,transform .16s ease}
+.ptab:active{transform:scale(.94)}
+.ptab.active{color:#f7fbfd;font-weight:710;text-shadow:0 1px 10px rgba(0,0,0,.34)}
+.ptab-ink{position:absolute;z-index:0;left:0;top:3px;height:24px;width:0;border-radius:12px;pointer-events:none;will-change:transform,width;transition:none;
+  opacity:0;
+  background:linear-gradient(145deg,rgba(255,255,255,.25),rgba(var(--tint),.10));border:1px solid rgba(255,255,255,.36);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.62),0 4px 12px rgba(0,0,0,.24),0 0 16px rgba(var(--glow),.14)}
+.reset-pill{opacity:0;transform:scale(.88);pointer-events:none;transition:opacity .24s ease,transform .3s cubic-bezier(.2,.9,.25,1.25)}
+.phone[data-tab="edit"] .reset-pill{opacity:1;transform:none;pointer-events:auto}
+.mini-pill{flex:none;display:inline-flex;align-items:center;gap:5px;height:29px;padding:0 12px;border-radius:15px;font-size:11px;font-weight:620;letter-spacing:.03em;color:rgba(240,248,252,.92);
+  background:linear-gradient(145deg,rgba(var(--tint),.20),rgba(var(--tint),.065));border:1px solid rgba(var(--tint),.34);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.38),0 6px 14px rgba(0,0,0,.2)}
+.mini-pill:active{transform:scale(.95)}
+.mini-pill .ic{width:13px;height:13px;stroke-width:2}
+
+/* 追色 / 调整 横向分页：左滑到调整，右滑回追色；拖动时跟手，松手按距离/速度吸附 */
+.pager{position:relative;flex:none;height:240px;overflow:hidden;touch-action:pan-y}
+.pager-track{display:flex;width:200%;height:100%;will-change:transform;transition:transform .42s cubic-bezier(.22,.9,.24,1)}
+.pager-track.dragging,.pager-track.no-anim{transition:none}
+.pager{--ptab-sw:0}
+.page{width:50%;flex:none;height:100%;min-width:0;display:flex;flex-direction:column;padding:0 1px}
+
+/* ── 追色：来源胶囊 + 竖版风格卡 + 双强度卡 ── */
+.subtabs{display:flex;align-items:center;gap:6px;margin-bottom:8px;flex:none}
+.rtab{height:27px;padding:0 12px;border-radius:14px;display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:620;letter-spacing:.04em;color:rgba(222,237,249,.66);background:rgba(var(--tint),.06);border:1px solid rgba(var(--tint),.18);transition:all .18s}
+.rtab .cnt{font-size:9px;opacity:.6;font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace}
+.rtab.active{color:#081119;background:linear-gradient(150deg,#f5fafd 0%,#c3d1dd 100%);border-color:rgba(255,255,255,.86);box-shadow:inset 0 1px 0 #fff,0 4px 12px rgba(0,0,0,.26),0 0 14px rgba(var(--glow),.18);font-weight:680}
+.rtab:active{transform:scale(.95)}
+.subtabs .grow{flex:1}
+.icon-mini{width:27px;height:27px;border-radius:50%;display:grid;place-items:center;color:rgba(235,246,252,.8);background:rgba(var(--tint),.08);border:1px solid rgba(var(--tint),.2);transition:transform .15s}
+.icon-mini:active{transform:scale(.92)}
+.icon-mini .ic{width:13px;height:13px}
+.style-strip{display:flex;gap:9px;overflow-x:auto;padding:2px 1px 5px;flex:none;touch-action:none;scrollbar-width:none}
+.style-card{position:relative;flex:none;width:82px;height:102px;border-radius:20px;overflow:hidden;background:rgba(var(--tint),.08);border:1px solid rgba(var(--tint),.26);box-shadow:0 8px 18px rgba(0,0,0,.3);text-align:left;transform:translateZ(0);transition:transform .2s,border-color .2s,box-shadow .2s;cursor:pointer}
+.style-card img{width:100%;height:100%;object-fit:cover;pointer-events:none;transition:transform .4s cubic-bezier(.2,.7,.2,1);-webkit-user-drag:none}
+.style-card::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(180deg,rgba(3,7,11,.06) 0%,transparent 42%,rgba(3,7,11,.82) 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.26);pointer-events:none}
+.style-card em{position:absolute;z-index:1;left:9px;right:8px;bottom:7px;font-style:normal;font-size:10px;font-weight:640;letter-spacing:.04em;color:#f5fafd;text-shadow:0 1px 6px rgba(0,0,0,.65);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.style-card .pick{position:absolute;z-index:2;top:6px;right:6px;width:18px;height:18px;border-radius:50%;display:none;place-items:center;color:#071018;background:linear-gradient(150deg,#fff,#cbd9e4);box-shadow:0 2px 8px rgba(0,0,0,.42),inset 0 1px 0 #fff;pointer-events:none}
+.style-card .pick .ic{width:11px;height:11px;stroke-width:2.8}
+.style-card .fav{position:absolute;z-index:2;top:6px;right:6px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;color:#ff9cab;background:rgba(6,11,17,.52);border:1px solid rgba(255,255,255,.24);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);pointer-events:none}
+.style-card .fav .ic{width:9px;height:9px;fill:#ff8fa3;stroke:#ff8fa3;stroke-width:1}
+.style-card:active{transform:scale(.95)}
+.style-card.on{border-color:rgba(255,255,255,.96);box-shadow:0 0 0 1.5px rgba(var(--glow),.34),0 11px 24px rgba(0,0,0,.46),inset 0 1px 0 rgba(255,255,255,.6);transform:translateY(-2px)}
+.style-card.on img{transform:scale(1.05)}
+.style-card.on .pick{display:grid}
+.style-card.on .fav{display:none}
+.skeleton-label{width:100%;height:84px;border-radius:20px;display:grid;place-items:center;font-size:10px;letter-spacing:.08em;color:rgba(222,237,249,.5);border:1px dashed rgba(var(--tint),.24)}
+
+/* 追色强度卡 */
+.strength{margin-top:auto;padding:5px 12px 3px;border-radius:19px;background:rgba(5,11,17,.42);border:1px solid rgba(var(--tint),.20);box-shadow:inset 0 1px 0 rgba(255,255,255,.10),inset 0 3px 12px rgba(0,0,0,.18);display:flex;flex-direction:column;gap:0;flex:none}
+.srow{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.srow span{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:.06em;color:rgba(228,241,251,.8)}
+.srow span::before{content:"";width:4px;height:4px;border-radius:50%;background:rgba(var(--tint),.62)}
+.srow output{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;font-weight:600;letter-spacing:.03em;color:#f3f9fc;padding:1px 7px;border-radius:9px;background:rgba(var(--tint),.10);border:1px solid rgba(var(--tint),.20)}
+
+/* 通用滑杆 */
+.range{-webkit-appearance:none;appearance:none;width:100%;height:22px;margin:0;background:transparent;--p:50%;cursor:pointer;touch-action:none}
+.range:focus{outline:none}
+.range::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,rgba(var(--tint),.95) 0%,rgba(var(--tint),.82) var(--p),rgba(var(--tint),.16) var(--p),rgba(var(--tint),.16) 100%);box-shadow:inset 0 1px 1px rgba(0,0,0,.3)}
+.range::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-7px;border-radius:50%;border:0;
+  background:radial-gradient(circle at 36% 30%,#ffffff 0%,#e8f1f8 48%,#bccbd9 100%);
+  box-shadow:0 2px 8px rgba(0,0,0,.48),0 0 0 1px rgba(255,255,255,.55),0 0 14px rgba(var(--glow),.38)}
+.range::-moz-range-track{height:4px;border-radius:2px;background:rgba(var(--tint),.16)}
+.range::-moz-range-progress{height:4px;border-radius:2px;background:rgba(var(--tint),.88)}
+.range::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:radial-gradient(circle at 36% 30%,#fff,#e8f1f8 48%,#bccbd9);box-shadow:0 2px 8px rgba(0,0,0,.48),0 0 0 1px rgba(255,255,255,.55)}
+
+/* ── 调整：分类胶囊 + 专业逐项滑杆列表（影调 / 色彩 / 效果 / 裁剪） ── */
+.cat-row{display:flex;gap:7px;overflow-x:auto;padding:1px 0 9px;flex:none;touch-action:none;scrollbar-width:none}
+.cat{flex:none;height:29px;padding:0 14px;border-radius:15px;font-size:11.5px;font-weight:620;letter-spacing:.05em;color:rgba(222,237,249,.64);background:rgba(var(--tint),.06);border:1px solid rgba(var(--tint),.18);transition:all .18s;display:inline-flex;align-items:center;gap:5px}
+.cat .ic{width:12px;height:12px}
+.cat.active{color:#081119;background:linear-gradient(150deg,#f5fafd 0%,#c3d1dd 100%);border-color:rgba(255,255,255,.86);box-shadow:inset 0 1px 0 #fff,0 4px 14px rgba(0,0,0,.26),0 0 16px rgba(var(--glow),.2);font-weight:680}
+.cat:active{transform:scale(.95)}
+.edit-body{position:relative;flex:1;min-height:0}
+.edit-view{position:absolute;inset:0;display:flex;flex-direction:column;opacity:0;visibility:hidden;transform:translateY(6px);transition:opacity .2s ease,transform .24s cubic-bezier(.2,.8,.2,1),visibility .24s}
+.edit-view.active{opacity:1;visibility:visible;transform:none}
+.adj-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;padding:1px 2px 6px;display:flex;flex-direction:column;gap:8px}
+.adj-row{flex:none;display:flex;flex-direction:column;gap:2px}
+.adj-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.adj-name{font-size:11.5px;font-weight:600;letter-spacing:.05em;color:rgba(230,242,251,.88);display:inline-flex;align-items:center;gap:6px}
+.adj-name::before{content:"";width:4px;height:4px;border-radius:50%;background:rgba(var(--tint),.55);flex:none}
+.adj-val{-webkit-appearance:none;appearance:none;font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;font-weight:600;letter-spacing:.02em;color:rgba(228,240,250,.74);padding:2px 8px;border-radius:10px;background:rgba(var(--tint),.07);border:1px solid rgba(var(--tint),.17);min-width:52px;text-align:center;transition:color .18s,background .18s,border-color .18s,transform .12s}
+.adj-val:active{transform:scale(.94)}
+.adj-val.nonzero{color:#071018;background:linear-gradient(150deg,#f5fafd,#c7d5e0);border-color:rgba(255,255,255,.85);box-shadow:0 2px 8px rgba(0,0,0,.24);font-weight:700}
+.adj-row .range{height:20px}
+.adj-row .range::-webkit-slider-runnable-track{height:3px}
+.adj-row .range::-webkit-slider-thumb{width:15px;height:15px;margin-top:-6px}
+.adj-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 2px;flex:none}
+.adj-foot span{font-size:9px;letter-spacing:.05em;color:rgba(214,232,246,.42)}
+.adj-foot button{font-size:9.5px;font-weight:600;letter-spacing:.05em;color:rgba(228,241,251,.74);padding:4px 9px;border-radius:9px;background:rgba(var(--tint),.07);border:1px solid rgba(var(--tint),.18)}
+.adj-foot button:active{transform:scale(.95)}
+
+/* 裁剪视图（在调整面板内） */
+.ratio-row{display:flex;gap:6px;overflow-x:auto;padding:1px 0 9px;flex:none;touch-action:none;scrollbar-width:none}
+.ratio{flex:none;height:29px;padding:0 11px;border-radius:15px;font-size:11.5px;font-weight:620;letter-spacing:.03em;color:rgba(222,237,249,.66);background:rgba(var(--tint),.06);border:1px solid rgba(var(--tint),.18);transition:all .18s;display:inline-flex;align-items:center;white-space:nowrap}
+.ratio.active{color:#081119;background:linear-gradient(150deg,#f5fafd 0%,#c3d1dd 100%);border-color:rgba(255,255,255,.86);box-shadow:inset 0 1px 0 #fff,0 4px 14px rgba(0,0,0,.26),0 0 16px rgba(var(--glow),.2);font-weight:680}
+.ratio:active{transform:scale(.95)}
+.tool-row{display:flex;gap:11px;padding:1px 1px 6px;flex:none}
+.tool{flex:none;display:flex;flex-direction:column;align-items:center;gap:5px;color:rgba(224,239,250,.62);min-width:54px;transition:color .18s}
+.tool .t-ico{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(150deg,rgba(var(--tint),.15),rgba(var(--tint),.045));border:1px solid rgba(var(--tint),.26);box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 5px 12px rgba(0,0,0,.2);transition:all .2s}
+.tool .t-ico .ic{width:19px;height:19px}
+.tool em{font-style:normal;font-size:10px;font-weight:600;letter-spacing:.03em;white-space:nowrap}
+.tool:active .t-ico{transform:scale(.9)}
+.tool:active,.tool.done{color:#f6fafd}
+.tool.done .t-ico{background:linear-gradient(150deg,rgba(255,255,255,.28),rgba(var(--tint),.14));border-color:rgba(255,255,255,.66);box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 7px 16px rgba(0,0,0,.28),0 0 18px rgba(var(--glow),.22)}
+.crop-info{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 13px;border-radius:16px;background:rgba(5,11,17,.42);border:1px solid rgba(var(--tint),.18);font-size:10px;letter-spacing:.04em;color:rgba(222,237,249,.6);flex:none;margin-top:auto}
+.crop-info b{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-weight:600;font-size:10px;color:#f1f8fc;letter-spacing:.02em}
+.crop-info span{display:inline-flex;align-items:center;gap:5px}
+.crop-info .ic{width:12px;height:12px}
+
+/* 横向拖滑滚动（鼠标按住左右拖；触摸交给原生 pan-x） */
+.drag-x{cursor:grab}
+.drag-x.dragging{cursor:grabbing}
+.drag-x.dragging *{pointer-events:none}
+/* 纵向拖滑滚动（鼠标按住列表空白/参数名上下拖动；滚轮与触摸原生滚动照常） */
+.drag-y{cursor:grab}
+.drag-y.dragging{cursor:grabbing}
+.drag-y.dragging *{pointer-events:none}
+.adj-list .range{cursor:pointer}
+
+/* ───────── 面板收起后的恢复入口（点图片收起后浮现；上滑画面 / 点它 / 再点底栏「调色」都能展开） ───────── */
+.expand-pill{position:absolute;z-index:26;left:50%;bottom:14px;transform:translate(-50%,10px) scale(.94);display:inline-flex;align-items:center;gap:5px;height:34px;padding:0 15px 0 11px;border-radius:17px;font-size:11.5px;font-weight:640;letter-spacing:.05em;color:rgba(242,249,253,.94);white-space:nowrap;
+  background:rgba(10,18,26,.62);border:1px solid rgba(var(--tint),.34);-webkit-backdrop-filter:blur(18px) saturate(120%);backdrop-filter:blur(18px) saturate(120%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 10px 24px rgba(0,0,0,.34);opacity:0;visibility:hidden;pointer-events:none;
+  transition:opacity .26s ease,transform .32s cubic-bezier(.2,.9,.25,1.25),visibility .32s}
+.expand-pill .ic{width:14px;height:14px;stroke-width:2}
+.phone.collapsed .expand-pill{opacity:1;visibility:visible;transform:translate(-50%,0) scale(1);pointer-events:auto}
+.expand-pill:active{transform:translate(-50%,0) scale(.93)}
+.phone.collapsed .crop-frame,.phone.collapsed .crop-hint{opacity:0}
+
+/* ───────── 空状态：还没有导入待调色的照片 ───────── */
+.empty-state{position:absolute;inset:0;z-index:2;display:none;align-items:center;justify-content:center;padding:26px 24px}
+.phone.empty .empty-state{display:flex}
+.phone.empty .grade-top,.phone.empty .stage,.phone.empty .sheet,.phone.empty .expand-pill{display:none!important}
+.empty-card{width:100%;max-width:326px;display:flex;flex-direction:column;align-items:center;text-align:center;padding:30px 24px 24px;border-radius:30px;
+  background:linear-gradient(166deg,rgba(var(--tint),.16) 0%,rgba(20,31,43,.86) 40%,rgba(8,14,20,.95) 100%);
+  border:1px solid rgba(var(--tint),.34);box-shadow:0 28px 64px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.46),inset 0 0 0 .5px rgba(255,255,255,.06);
+  animation:emptyIn .52s cubic-bezier(.16,1,.3,1) both}
+@keyframes emptyIn{from{opacity:0;transform:translate3d(0,20px,0) scale(.97)}to{opacity:1;transform:none}}
+.empty-orb{width:76px;height:76px;border-radius:50%;display:grid;place-items:center;margin-bottom:16px;color:rgba(242,249,253,.94);
+  background:linear-gradient(150deg,rgba(255,255,255,.24),rgba(var(--tint),.10));border:1px solid rgba(255,255,255,.38);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.62),0 16px 32px rgba(0,0,0,.34),0 0 32px rgba(var(--glow),.16)}
+.empty-orb .ic{width:34px;height:34px;stroke-width:1.6}
+.empty-title{font-size:19px;font-weight:700;letter-spacing:.05em;color:#f5fafd}
+.empty-desc{margin:9px 0 20px;font-size:12.5px;line-height:1.75;letter-spacing:.02em;color:rgba(224,238,249,.68)}
+.empty-import{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:46px;padding:0 26px;border-radius:23px;font-size:14px;font-weight:690;letter-spacing:.06em;color:#071018;
+  background:linear-gradient(150deg,#f7fbfd 0%,#d5e0e9 46%,#a9bac9 100%);border:1px solid rgba(255,255,255,.86);
+  box-shadow:inset 0 1px 0 #fff,0 10px 26px rgba(0,0,0,.34),0 0 22px rgba(var(--glow),.16);transition:transform .16s,filter .16s}
+.empty-import:active{transform:scale(.95)}
+.empty-import .ic{width:17px;height:17px;stroke-width:1.8}
+.empty-note{margin:16px 0 0;font-size:10.5px;line-height:1.7;letter-spacing:.03em;color:rgba(214,232,246,.46)}
+.empty-note b{font-weight:650;color:rgba(232,244,252,.76)}
+.empty-golib{margin-top:12px;font-size:11px;font-weight:600;letter-spacing:.03em;color:#f4fafd;padding:7px 14px;border-radius:14px;background:rgba(var(--tint),.10);border:1px solid rgba(var(--tint),.28);transition:transform .16s}
+.empty-golib:active{transform:scale(.95)}
+
+/* 全部片库弹层 */
+.lib-layer{position:absolute;inset:0;z-index:60;display:flex;flex-direction:column;justify-content:flex-end}
+.lib-scrim{position:absolute;inset:0;background:rgba(2,6,10,.58);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);animation:scrimIn .22s ease}
+@keyframes scrimIn{from{opacity:0}to{opacity:1}}
+.lib-sheet{position:relative;max-height:76%;overflow-y:auto;border-radius:30px 30px 0 0;padding:9px 16px max(20px,env(safe-area-inset-bottom));border:1px solid rgba(var(--tint),.34);border-bottom:0;
+  background:linear-gradient(168deg,rgba(var(--tint),.14) 0%,rgba(20,31,43,.92) 34%,rgba(8,14,20,.98) 100%);
+  -webkit-backdrop-filter:blur(34px) saturate(120%);backdrop-filter:blur(34px) saturate(120%);
+  box-shadow:0 -24px 54px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.46);animation:sheetIn .32s cubic-bezier(.2,.8,.2,1)}
+.lib-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0 12px}
+.lib-head strong{display:block;font-size:18px;font-weight:710;letter-spacing:.06em;color:#f4f9fc}
+.lib-head small{display:block;margin-top:2px;font-size:10px;letter-spacing:.03em;color:rgba(222,237,249,.54)}
+.lib-close{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:rgba(var(--tint),.10);border:1px solid rgba(var(--tint),.27);color:rgba(238,247,252,.9)}
+.lib-close .ic{width:16px;height:16px}
+.lib-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.lib-card{position:relative;aspect-ratio:3/4;border-radius:18px;overflow:hidden;background:rgba(var(--tint),.08);border:1px solid rgba(var(--tint),.26);box-shadow:0 8px 18px rgba(0,0,0,.3);text-align:left;transition:transform .18s,border-color .2s,box-shadow .2s}
+.lib-card img{width:100%;height:100%;object-fit:cover;pointer-events:none}
+.lib-card::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 46%,rgba(3,7,11,.84) 100%);pointer-events:none}
+.lib-card em{position:absolute;z-index:1;left:9px;right:8px;bottom:7px;font-style:normal;font-size:10.5px;font-weight:640;letter-spacing:.04em;color:#f5fafd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 6px rgba(0,0,0,.65);pointer-events:none}
+.lib-card .pick{position:absolute;z-index:2;top:6px;right:6px;width:19px;height:19px;border-radius:50%;display:none;place-items:center;color:#071018;background:linear-gradient(150deg,#fff,#cbd9e4);box-shadow:0 2px 8px rgba(0,0,0,.42);pointer-events:none}
+.lib-card .pick .ic{width:11px;height:11px;stroke-width:2.8}
+.lib-card.on{border-color:rgba(255,255,255,.96);box-shadow:0 0 0 1.5px rgba(var(--glow),.34),0 10px 22px rgba(0,0,0,.44)}
+.lib-card.on .pick{display:grid}
+.lib-card:active{transform:scale(.96)}
+
+/* 轻提示 */
+.toast{position:absolute;left:50%;bottom:calc(var(--sheet-h,0px) + 16px);transform:translate(-50%,8px);padding:8px 15px;border-radius:16px;font-size:11.5px;letter-spacing:.03em;color:#f2f9fd;white-space:normal;text-align:center;line-height:1.45;width:max-content;max-width:calc(100% - 44px);opacity:0;pointer-events:none;transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.2,1),bottom .4s cubic-bezier(.22,.92,.24,1);z-index:70;
+  background:rgba(8,15,22,.86);border:1px solid rgba(var(--tint),.3);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 12px 26px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.2)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+@media(max-height:760px){
+  .pager{height:222px}
+  .style-card{width:76px;height:92px}
+  .stage{padding-top:54px}
+  .panel-head{height:28px;margin-bottom:5px}
+}
+/* 启动首帧不做过渡，避免刚打开时面板/照片尺寸动画闪烁 */
+.phone.booting .pager-track,.phone.booting .edit-view,.phone.booting .photo-wrap,.phone.booting .stage,.phone.booting .sheet,.phone.booting .view-canvas,.phone.booting .look-chip,.phone.booting .crop-hint,.phone.booting .toast,.phone.booting .expand-pill,.phone.booting .ptab-ink,.phone.booting .empty-card{transition:none!important;animation:none!important}
+@media(prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+}
+
+/* Android 轻量模式（与 Photo 的 android-lite 同策略）：去掉高成本背景模糊，保留过渡动效 */
+.phone.tinge-lite .sheet,.phone.tinge-lite .lib-sheet{background:linear-gradient(168deg,rgba(30,42,55,.985),rgba(10,17,24,.995));-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.phone.tinge-lite .rbtn,.phone.tinge-lite .swap-chip,.phone.tinge-lite .look-chip,.phone.tinge-lite .crop-hint,.phone.tinge-lite .toast,.phone.tinge-lite .mini-pill,.phone.tinge-lite .expand-pill,.phone.tinge-lite .lib-sheet,.phone.tinge-lite .lib-scrim,.phone.tinge-lite .style-card,.phone.tinge-lite .lib-card{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.phone.tinge-lite .ambient{animation:none}
+.phone.tinge-lite .sheet{box-shadow:0 -18px 40px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.4)}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   v0.14 · 主题统一的调色界面 / 可缩放裁剪框 / 全界面上下滑手势
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* 1) 调色界面不再自带一层蓝黑底：直接透出 Photo 主框按当前色相生成的暗房背景，
+      与底栏/下方按钮共用同一片连续背景，收起面板时不再出现色调断层。 */
+.phone{background:transparent}
+.phone .ambient{display:none}
+
+/* 2) 面板 / 弹层 / 卡片全部由当前色相派生的 --panel-rgb / --panel-deep-rgb 着色，
+      红主题是暖酒红玻璃、青主题是墨青玻璃，和整页背景保持同一色系。 */
+.sheet{
+  background:linear-gradient(166deg,rgba(var(--tint),.20) 0%,rgba(var(--panel-rgb),.90) 34%,rgba(var(--panel-deep-rgb),.96) 100%);
+  border:1px solid rgba(var(--tint),.38);border-bottom:0;
+  box-shadow:0 -22px 48px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.42),inset 0 0 0 .5px rgba(255,255,255,.06);
+}
+.lib-sheet,.empty-card{
+  background:linear-gradient(166deg,rgba(var(--tint),.21) 0%,rgba(var(--panel-rgb),.91) 38%,rgba(var(--panel-deep-rgb),.97) 100%);
+  border:1px solid rgba(var(--tint),.38);box-shadow:0 26px 58px rgba(0,0,0,.46),inset 0 1px 0 rgba(255,255,255,.40);
+}
+.phone.tinge-lite .sheet,.phone.tinge-lite .lib-sheet{
+  background:linear-gradient(166deg,rgba(var(--tint),.20) 0%,rgba(var(--panel-rgb),.95) 36%,rgba(var(--panel-deep-rgb),.985) 100%);
+  box-shadow:0 -20px 42px rgba(0,0,0,.46),inset 0 1px 0 rgba(255,255,255,.38);
+}
+.rbtn{background:linear-gradient(145deg,rgba(var(--tint),.24),rgba(var(--panel-rgb),.52));border-color:rgba(var(--tint),.38)}
+.swap-chip,.crop-hint{background:rgba(var(--panel-deep-rgb),.58);border-color:rgba(var(--tint),.34)}
+.expand-pill{background:rgba(var(--panel-deep-rgb),.68);border-color:rgba(var(--tint),.40)}
+.toast{background:rgba(var(--panel-deep-rgb),.90);border-color:rgba(var(--tint),.32)}
+.strength,.crop-info{background:rgba(var(--panel-deep-rgb),.44);border-color:rgba(var(--tint),.24)}
+.style-card::after{background:linear-gradient(180deg,rgba(3,7,11,.04) 0%,transparent 50%,rgba(var(--panel-deep-rgb),.50) 100%)}
+.lib-card::after{background:linear-gradient(180deg,transparent 52%,rgba(var(--panel-deep-rgb),.48) 100%)}
+.phone.tinge-lite .expand-pill,.phone.tinge-lite .toast,.phone.tinge-lite .swap-chip,.phone.tinge-lite .crop-hint{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+
+/* 3) 标题去掉 COLOR GRADE 后单行居中；面板右上「本组全部复位」不再换行挤出面板 */
+.top-title{transform:translate(-50%,-50%)}
+.top-title b{font-size:16px;letter-spacing:.18em}
+.reset-pill{white-space:nowrap;padding:0 11px}
+
+/* 4) 裁剪框：可见细白边 + 三分线 + 压暗框外；四角 L 形短臂与四边短条可拖拽缩放（无大圆点） */
+.crop-frame{overflow:visible}
+.phone.cropping .crop-frame{opacity:1;pointer-events:auto;touch-action:none;cursor:move}
+.crop-handle{position:absolute;display:block;pointer-events:auto;touch-action:none;z-index:3;background:none}
+.crop-handle i{position:absolute;display:block;pointer-events:none;background:rgba(255,255,255,.98);filter:drop-shadow(0 1px 3px rgba(0,0,0,.52))}
+.crop-handle.ch-nw{left:-19px;top:-19px;width:38px;height:38px;cursor:nwse-resize}
+.crop-handle.ch-ne{right:-19px;top:-19px;width:38px;height:38px;cursor:nesw-resize}
+.crop-handle.ch-se{right:-19px;bottom:-19px;width:38px;height:38px;cursor:nwse-resize}
+.crop-handle.ch-sw{left:-19px;bottom:-19px;width:38px;height:38px;cursor:nesw-resize}
+.crop-handle.ch-nw i,.crop-handle.ch-ne i,.crop-handle.ch-se i,.crop-handle.ch-sw i{width:17px;height:17px;border-radius:4px;background:none;filter:none}
+.crop-handle.ch-nw i{left:16px;top:16px;border-left:3px solid #fff;border-top:3px solid #fff;border-top-left-radius:4px}
+.crop-handle.ch-ne i{right:16px;top:16px;border-right:3px solid #fff;border-top:3px solid #fff;border-top-right-radius:4px}
+.crop-handle.ch-se i{right:16px;bottom:16px;border-right:3px solid #fff;border-bottom:3px solid #fff;border-bottom-right-radius:4px}
+.crop-handle.ch-sw i{left:16px;bottom:16px;border-left:3px solid #fff;border-bottom:3px solid #fff;border-bottom-left-radius:4px}
+.crop-handle.ch-n{left:50%;top:-18px;width:50px;height:36px;transform:translateX(-50%);cursor:ns-resize}
+.crop-handle.ch-s{left:50%;bottom:-18px;width:50px;height:36px;transform:translateX(-50%);cursor:ns-resize}
+.crop-handle.ch-e{right:-18px;top:50%;width:36px;height:50px;transform:translateY(-50%);cursor:ew-resize}
+.crop-handle.ch-w{left:-18px;top:50%;width:36px;height:50px;transform:translateY(-50%);cursor:ew-resize}
+.crop-handle.ch-n i,.crop-handle.ch-s i{left:50%;top:50%;width:22px;height:3px;border-radius:2px;transform:translate(-50%,-50%)}
+.crop-handle.ch-e i,.crop-handle.ch-w i{left:50%;top:50%;width:3px;height:22px;border-radius:2px;transform:translate(-50%,-50%)}
+.phone.dragging-crop .crop-handle i{background:#fff}
+
+/* 5) 全界面上下滑：照片周围舞台留白、收起后的恢复胶囊都能起手；面板顶部小横条可下滑收起 */
+.stage{touch-action:none}
+.sheet-handle{touch-action:none;cursor:grab}
+.expand-pill{touch-action:none}
+.phone.collapsed{touch-action:none}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   v0.15 · 面板与整页背景连续 / 果冻分页胶囊 / 液态玻璃按钮 / 裁剪面板重排 / 左上关闭
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* 9) 圆润面板不再用一块深色硬切整页：面板上半仍是有色玻璃，越往下越透，底部平滑过渡到完全透明，
+      与 Photo 主框的整页色相背景、下方 Dock 融为一体，消除面板底缘那条生硬横线。 */
+.sheet{
+  background:
+    radial-gradient(130% 62% at 12% 0%,rgba(255,255,255,.10),transparent 58%),
+    linear-gradient(180deg,
+      rgba(var(--tint),.18) 0%,
+      rgba(var(--panel-rgb),.86) 24%,
+      rgba(var(--panel-rgb),.66) 55%,
+      rgba(var(--panel-deep-rgb),.28) 82%,
+      rgba(var(--panel-deep-rgb),0) 100%);
+  border-color:rgba(var(--tint),.32);border-bottom-color:transparent;
+}
+.phone.tinge-lite .sheet{
+  background:
+    radial-gradient(130% 62% at 12% 0%,rgba(255,255,255,.09),transparent 58%),
+    linear-gradient(180deg,
+      rgba(var(--tint),.22) 0%,
+      rgba(var(--panel-rgb),.90) 24%,
+      rgba(var(--panel-rgb),.72) 55%,
+      rgba(var(--panel-deep-rgb),.30) 82%,
+      rgba(var(--panel-deep-rgb),0) 100%);
+  box-shadow:0 -16px 34px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.36);
+}
+/* 面板靠下的控件自身带足量玻璃底，透出页面时文字仍清楚 */
+.strength,.crop-info{background:rgba(var(--panel-deep-rgb),.68);border-color:rgba(var(--tint),.28);-webkit-backdrop-filter:blur(16px) saturate(120%);backdrop-filter:blur(16px) saturate(120%)}
+.phone.tinge-lite .strength,.phone.tinge-lite .crop-info{-webkit-backdrop-filter:none;backdrop-filter:none}
+
+/* 3) 「换照片」「上滑展开面板」做成真正的液态玻璃：双层高光、奶透渐变、亮边、内缘镜面反光 + 背景折射模糊 */
+.swap-chip,.expand-pill{
+  color:rgba(248,252,255,.97);
+  background:
+    radial-gradient(115% 105% at 16% 0%,rgba(255,255,255,.40) 0%,rgba(255,255,255,.12) 30%,rgba(255,255,255,0) 56%),
+    linear-gradient(145deg,rgba(var(--tint),.42) 0%,rgba(var(--tint),.20) 36%,rgba(var(--panel-rgb),.46) 72%,rgba(var(--panel-deep-rgb),.58) 100%);
+  border:1px solid rgba(255,255,255,.42);
+  -webkit-backdrop-filter:blur(20px) saturate(155%);backdrop-filter:blur(20px) saturate(155%);
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.78),inset 0 -1px 0 rgba(255,255,255,.16),inset 0 0 14px rgba(255,255,255,.10),0 9px 24px rgba(0,0,0,.34),0 0 20px rgba(var(--glow),.20);
+  overflow:hidden;isolation:isolate;
+}
+.swap-chip::before,.expand-pill::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  background:linear-gradient(112deg,transparent 12%,rgba(255,255,255,.34) 36%,rgba(255,255,255,.08) 48%,transparent 64%);
+  mix-blend-mode:screen;
+}
+.swap-chip .ic,.expand-pill .ic{position:relative;z-index:1}
+.swap-chip:active,.expand-pill:active{filter:brightness(1.12) saturate(1.12)}
+.phone.tinge-lite .swap-chip,.phone.tinge-lite .expand-pill{-webkit-backdrop-filter:blur(18px) saturate(150%)!important;backdrop-filter:blur(18px) saturate(150%)!important}
+.expand-pill{bottom:14px}
+
+/* 6) 左上角关闭按钮：与顶部对比/保存同一枚玻璃圆钮，空状态整个 header 自动隐藏 */
+.grade-close{position:relative;z-index:1;width:40px;height:40px;margin-right:auto;flex:none}
+.grade-close .ic{width:17px;height:17px;stroke-width:2.15}
+.grade-close:active{transform:scale(.9) rotate(-6deg)}
+
+/* 2) 追色来源胶囊（片库/收藏）与调整分类胶囊（影调/色彩/效果/裁剪）共享果冻滑块：
+      点击后由同一枚银色胶囊从旧位置滑来，中段拉长、末段轻压再回弹；按钮文字颜色渐变跟随。 */
+.subtabs,.cat-row{position:relative}
+.tab-ink{position:absolute;z-index:0;left:0;top:0;height:27px;width:0;border-radius:14px;pointer-events:none;opacity:0;
+  background:linear-gradient(150deg,#fbfdff 0%,#eef6fb 30%,#cedbe8 68%,#b6c8d8 100%);
+  border:1px solid rgba(255,255,255,.92);
+  box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(255,255,255,.45),0 5px 15px rgba(0,0,0,.32),0 0 18px rgba(var(--glow),.30);
+  will-change:transform,width}
+.cat-row .tab-ink{height:29px;border-radius:15px}
+.subtabs .rtab,.cat-row .cat{position:relative;z-index:1;background:rgba(var(--tint),.055);border-color:rgba(var(--tint),.17);transition:color .30s ease,background .22s ease,border-color .22s ease,transform .16s cubic-bezier(.2,.9,.25,1.2)}
+.subtabs .rtab.active,.cat-row .cat.active{color:#071119;background:transparent;border-color:transparent;box-shadow:none;text-shadow:none}
+.subtabs .rtab:active,.cat-row .cat:active{transform:scale(.95)}
+.rtab .cnt{position:relative;z-index:1}
+
+/* 5) 裁剪面板重排：裁剪页无需调整页240px高度，收紧到内容实际所需，输出尺寸自然收底，
+      旋转/翻转工具居中排布——消除工具行与输出尺寸之间的大块空洞。 */
+.phone.crop-cat .pager{height:190px}
+.edit-view[data-view="crop"] .ratio-row{padding:1px 0 8px}
+.edit-view[data-view="crop"] .tool-row{justify-content:center;gap:22px;padding:2px 1px 4px}
+.edit-view[data-view="crop"] .tool .t-ico{width:44px;height:44px}
+.edit-view[data-view="crop"] .crop-info{margin-top:auto}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   v0.16 · 主图持续放大 / 滑杆防误触 / 液态玻璃提示
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* 5) 独立放大层：只变换照片本身，不移动换照片/原图角标/裁剪框；放大状态不随渲染、参数复位、分页或开合面板重建。 */
+.stage{overflow:hidden;clip-path:inset(60px 0 calc(var(--sheet-h,0px) + 12px) 0)}
+.photo-zoom{position:absolute;inset:0;z-index:0;transform-origin:50% 50%;will-change:transform;pointer-events:none}
+.photo-zoom .orig-canvas,.photo-zoom .view-canvas{pointer-events:none}
+.photo-zoom.smooth{transition:transform .22s cubic-bezier(.2,.88,.24,1)}
+.phone.view-zoomed .photo-wrap{overflow:visible;background:transparent}
+.phone.view-zoomed .photo-wrap::after{opacity:0}
+@media (prefers-reduced-motion:reduce){.photo-zoom.smooth{transition:none}}
+
+/* 2) 触屏滑轨：纵向交给列表滚动，只有已判定为横向拖动时才由脚本改值，避免上下滑动面板误调参数 */
+.range{touch-action:pan-y!important;-webkit-user-select:none;user-select:none}
+
+/* 4) 调色内所有提示（数值复位 / 本组重置 / 裁剪重置 / 保存结果）统一成液态玻璃胶囊：镜面高光+主题色奶透渐变+亮边+流光+模糊 */
+.toast{
+  padding:9px 17px;border-radius:19px;overflow:hidden;isolation:isolate;
+  color:rgba(250,253,255,.98);font-weight:590;
+  background:
+    radial-gradient(125% 110% at 16% 0%,rgba(255,255,255,.48) 0%,rgba(255,255,255,.16) 30%,rgba(255,255,255,0) 56%),
+    linear-gradient(145deg,rgba(var(--tint),.52) 0%,rgba(var(--tint),.25) 40%,rgba(var(--panel-rgb),.58) 76%,rgba(var(--panel-deep-rgb),.66) 100%);
+  border:1px solid rgba(255,255,255,.52);
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.90),inset 0 -1px 0 rgba(255,255,255,.20),inset 0 0 18px rgba(255,255,255,.12),0 10px 26px rgba(0,0,0,.36),0 0 22px rgba(var(--glow),.22);
+  -webkit-backdrop-filter:blur(22px) saturate(170%);backdrop-filter:blur(22px) saturate(170%);
+  text-shadow:0 1px 2px rgba(0,0,0,.28);
+}
+.toast::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  background:linear-gradient(112deg,transparent 12%,rgba(255,255,255,.40) 34%,rgba(255,255,255,.09) 48%,transparent 64%);
+  mix-blend-mode:screen;
+}
+.phone.tinge-lite .toast{
+  -webkit-backdrop-filter:blur(18px) saturate(155%)!important;
+  backdrop-filter:blur(18px) saturate(155%)!important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   v0.17 · 裁剪四角/四边大命中区 · 滑块初态对齐辅助
+   ═══════════════════════════════════════════════════════════════════════════ */
+/* 4) 裁剪手柄：可见 L 形角/边中点短条加粗加长，透明命中区向画面内侧扩展为 54~58px，
+      即使外半部分被屏幕/舞台边界裁掉，画面内侧仍有约 42~46px 可触碰；角手柄优先级高于边手柄。 */
+.phone.cropping .photo-wrap{overflow:visible}
+.crop-handle.ch-nw,.crop-handle.ch-ne,.crop-handle.ch-sw,.crop-handle.ch-se{width:58px;height:58px;z-index:5}
+.crop-handle.ch-nw{left:-12px;top:-12px}
+.crop-handle.ch-ne{right:-12px;top:-12px}
+.crop-handle.ch-se{right:-12px;bottom:-12px}
+.crop-handle.ch-sw{left:-12px;bottom:-12px}
+.crop-handle.ch-nw i,.crop-handle.ch-ne i,.crop-handle.ch-se i,.crop-handle.ch-sw i{width:24px;height:24px;border-width:4px}
+.crop-handle.ch-nw i{left:10px;top:10px;border-left-width:4px;border-top-width:4px}
+.crop-handle.ch-ne i{right:10px;top:10px;border-right-width:4px;border-top-width:4px}
+.crop-handle.ch-se i{right:10px;bottom:10px;border-right-width:4px;border-bottom-width:4px}
+.crop-handle.ch-sw i{left:10px;bottom:10px;border-left-width:4px;border-bottom-width:4px}
+.crop-handle.ch-n,.crop-handle.ch-s{width:94px;height:54px;z-index:4}
+.crop-handle.ch-e,.crop-handle.ch-w{width:54px;height:94px;z-index:4}
+.crop-handle.ch-n{top:-12px}.crop-handle.ch-s{bottom:-12px}
+.crop-handle.ch-e{right:-12px}.crop-handle.ch-w{left:-12px}
+.crop-handle.ch-n i,.crop-handle.ch-s i{width:34px;height:4px;border-radius:2px}
+.crop-handle.ch-e i,.crop-handle.ch-w i{width:4px;height:34px;border-radius:2px}
+.crop-handle:active i{background:#fff;box-shadow:0 0 8px rgba(255,255,255,.85)}
+
+/* 观看净化（与抽片一致）：所有悬浮在照片上的顶栏按钮/换照片改中性烟灰玻璃，去掉主题色填充、彩色辉光与流光；
+   照片自身不播放入场/缩放/透明度过渡，不叠UI渐变滤镜，操作面板的果冻/开合仍保留。 */
+.phone .grade-top,.phone .grade-top *,.phone .photo-wrap,.phone .view-canvas,.phone .photo-zoom{animation:none!important}
+.phone .rbtn,.phone .rbtn *,.phone .save-btn,.phone .save-btn *,.phone .swap-chip,.phone .swap-chip *,.phone .compare-tag,.phone .photo-wrap,.phone .view-canvas,.phone .photo-zoom{transition:none!important}
+.phone .stage{transition:none!important}
+.phone .photo-wrap::after{display:none!important}
+.rbtn{background:linear-gradient(145deg,rgba(34,39,46,.64),rgba(17,21,27,.48))!important;border-color:rgba(255,255,255,.18)!important;
+  color:rgba(246,249,251,.94)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.20),0 4px 12px rgba(0,0,0,.20)!important;
+  -webkit-backdrop-filter:blur(16px)!important;backdrop-filter:blur(16px)!important}
+.save-btn{background:linear-gradient(150deg,#f7f9fb 0%,#dfe5ea 52%,#c3cdd5 100%)!important;border-color:rgba(255,255,255,.88)!important;
+  color:#12171c!important;box-shadow:inset 0 1px 0 #fff,0 4px 14px rgba(0,0,0,.22)!important}
+.swap-chip{background:linear-gradient(145deg,rgba(31,36,43,.68),rgba(15,19,25,.52))!important;border-color:rgba(255,255,255,.20)!important;
+  color:rgba(246,249,251,.94)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.20),0 4px 12px rgba(0,0,0,.24)!important;
+  -webkit-backdrop-filter:blur(16px)!important;backdrop-filter:blur(16px)!important}
+.swap-chip::before{display:none!important}
+.swap-chip:active,.expand-pill:active,.rbtn:active,.save-btn:active{filter:none!important;transform:none!important}
+.compare-tag{background:rgba(18,22,28,.72)!important;border-color:rgba(255,255,255,.18)!important;box-shadow:none!important;color:#f4f7f9!important}
+.top-title{text-shadow:0 1px 3px rgba(0,0,0,.45)!important}
+.phone.tinge-lite .rbtn,.phone.tinge-lite .swap-chip{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}

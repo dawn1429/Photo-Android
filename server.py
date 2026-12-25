@@ -12,6 +12,7 @@ import hashlib
 import html
 import json
 import re
+import random
 import ssl
 import threading
 import time
@@ -56,6 +57,16 @@ TERMS = {
     "花朵": "flower", "夜景人像": "night portrait", "复古": "vintage", "电影感": "cinematic", "暖色": "warm tones",
     "沙漠": "desert", "城市": "city", "倒影": "reflection", "雨天街景": "rainy street", "霓虹": "neon", "京都": "kyoto",
     "东京": "tokyo", "日本": "japan", "夏天": "summer", "秋天": "autumn", "冬天": "winter", "春天": "spring",
+    "红色": "red", "蓝色": "blue", "绿色": "green", "黄色": "yellow", "粉色": "pink", "紫色": "purple", "白色": "white", "黑色": "black",
+    "连衣裙": "dress", "裙子": "skirt", "汽车": "car", "跑车": "sports car", "飞机": "airplane", "火车": "train", "咖啡": "coffee",
+    "咖啡厅": "cafe", "食物": "food", "美食": "food", "蛋糕": "cake", "樱花": "cherry blossom", "海豚": "dolphin", "鸟": "bird",
+    "山脉": "mountains", "日出": "sunrise", "日落": "sunset", "夕阳": "sunset", "海滩": "beach", "沙滩": "beach", "海浪": "ocean waves",
+    "城市夜景": "city night view", "星空": "starry sky", "银河": "milky way", "月亮": "moon", "太阳": "sun", "云": "clouds",
+    "雨伞": "umbrella", "街道": "street", "小巷": "alley", "建筑摄影": "architecture photography", "室内": "interior", "家居": "home interior",
+    "宠物": "pet", "小狗": "puppy", "幼猫": "kitten", "小猫": "cat", "孩子": "child", "情侣": "couple", "婚礼": "wedding", "时尚": "fashion",
+    "运动": "sports", "篮球": "basketball", "足球": "football", "风景照": "landscape photo", "大自然": "nature", "花海": "flower field", "荷花": "lotus",
+    "古建筑": "ancient architecture", "寺庙": "temple", "桥梁": "bridge", "夜色": "night view", "清晨": "morning", "黄昏": "dusk",
+    "春天花": "spring flowers", "秋叶": "autumn leaves", "雪景": "snow scene", "人物": "people", "女生": "girl", "男生": "boy", "儿童": "children",
 }
 
 
@@ -71,10 +82,47 @@ def translate(q: str) -> str:
             if en not in found:
                 found.append(en)
             rest = rest.replace(zh, " ")
+    # 词典替换后残留的零散汉字（例如「小猫」里的「小」）不再拼进英文查询；
+    # 若整句都没有命中词典，则保留原始关键词交给中文市场搜索引擎。
+    rest = re.sub(r"[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af，。！？、；：\"'（）()【】\[\]·]+", " ", rest)
     rest = re.sub(r"\s+", " ", rest).strip(" ,，")
+    if rest and not re.fullmatch(r"[a-zA-Z0-9 ._\-]+", rest):
+        rest = re.sub(r"[^a-zA-Z0-9 ._\-]", " ", rest).strip()
     if rest:
         found.append(rest)
     return " ".join(found) if found else q
+
+# 推荐页未填关键词时：每个来源从各自的气象/摄影主题池里任选一个通用主题（随刷新页轮换），
+# 不要求用户输入，也避免所有来源都撞在同一个词上被索引限流。
+BROWSE_TOPICS = {
+    "unsplash": ["city life photography", "photojournalism", "city lights photography", "coffee photography"],
+    "pexels": ["fine art photography", "architecture photography", "cherry blossom photography", "forest photography"],
+    "pixabay": ["vintage photography", "ocean photography", "street photography", "wildlife photography"],
+    "flickr": ["architecture photography", "fine art photography", "cherry blossom photography", "vintage photography"],
+    "openverse": ["vintage photography", "photojournalism", "architecture photography", "fine art photography"],
+    "wikimedia": ["national parks", "wildlife photography", "landscapes", "featured pictures"],
+    "instagram": ["coffee photography", "cherry blossom photography", "city life photography", "street style photography"],
+    "x": ["landscape photography", "japanese landscape photography", "city lights photography", "fine art photography"],
+    "behance": ["editorial photography", "minimal photography", "fashion photography", "cherry blossom photography"],
+    "500px": ["wildlife photography", "night photography", "ocean photography", "city life photography"],
+    "photohito": ["cherry blossom photography", "coffee photography", "city life photography", "japanese landscape photography"],
+    "ganref": ["japanese landscape photography", "travel photography", "city lights photography", "flower photography"],
+}
+BROWSE_OFFSETS = {sid: i for i, sid in enumerate(BROWSE_TOPICS)}
+BROWSE_FALLBACKS = ["city life photography", "coffee photography", "cherry blossom photography", "fine art photography", "vintage photography", "forest photography", "ocean photography", "photojournalism", "architecture photography"]
+BING_SEM = threading.Semaphore(6)  # 多来源同时检索时适度限制对公开图片索引的并发，平衡速度与被限流概率
+
+
+def browse_candidates(source_id: str, page: int) -> list[str]:
+    """未填写关键词时的默认推荐词：按来源错开起点、随刷新页码轮换并随机微调；
+    返回该来源的主题池 + 通用兜底词，供索引用尽时换一个词继续尝试。"""
+    pool = list(BROWSE_TOPICS.get(source_id) or ["fine art photography", "landscape photography", "street photography", "portrait photography"])
+    start = BROWSE_OFFSETS.get(source_id, 0) + random.randrange(len(pool)) + max(1, page) - 1
+    out = [pool[(start + i) % len(pool)] for i in range(len(pool))]
+    fb_start = BROWSE_OFFSETS.get(source_id, 0) % len(BROWSE_FALLBACKS)
+    rotated = [BROWSE_FALLBACKS[(fb_start + i) % len(BROWSE_FALLBACKS)] for i in range(len(BROWSE_FALLBACKS))]
+    out += [q for q in rotated if q not in out]
+    return out
 
 
 def get_bytes(url: str, timeout: float = 9.0, extra: dict | None = None, limit: int = 14 * 1024 * 1024) -> tuple[bytes, str]:
@@ -132,7 +180,7 @@ def make_item(source_id: str, title: str, thumb: str, full: str | None, author: 
 
 def direct_openverse(q: str) -> list[dict]:
     url = "https://api.openverse.org/v1/images/?" + urllib.parse.urlencode({"q": q, "page_size": 18, "mature": "false"})
-    raw, _ = get_bytes(url, timeout=6)
+    raw, _ = get_bytes(url, timeout=2.5)
     data = json.loads(raw.decode("utf-8", "replace"))
     out = []
     for r in data.get("results", [])[:18]:
@@ -151,7 +199,7 @@ def direct_wikimedia(q: str) -> list[dict]:
     params = {"action": "query", "format": "json", "origin": "*", "generator": "search", "gsrnamespace": "6", "gsrsearch": q + " filetype:bitmap", "gsrlimit": "24", "prop": "imageinfo", "iiprop": "url|mime|extmetadata", "iiurlwidth": "1280"}
     url = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode(params)
     # 使用 Wikimedia 规定的描述性 UA，遵守其速率政策；遵守许可并在作品详情页显示署名。
-    raw, _ = get_bytes(url, timeout=9, extra=WIKIMEDIA_HEADERS)
+    raw, _ = get_bytes(url, timeout=4.5, extra=WIKIMEDIA_HEADERS)
     data = json.loads(raw.decode("utf-8", "replace"))
     pages = sorted((data.get("query") or {}).get("pages", {}).values(), key=lambda p: p.get("index", 0))
     out = []
@@ -185,7 +233,7 @@ def direct_wikimedia(q: str) -> list[dict]:
 
 def direct_unsplash(q: str, page: int) -> list[dict]:
     url = "https://unsplash.com/napi/search/photos?" + urllib.parse.urlencode({"query": q, "per_page": 20, "page": page})
-    raw, _ = get_bytes(url, timeout=6, extra={"Referer": "https://unsplash.com/"})
+    raw, _ = get_bytes(url, timeout=3, extra={"Referer": "https://unsplash.com/"})
     data = json.loads(raw.decode("utf-8", "replace"))
     out = []
     for r in data.get("results", [])[:20]:
@@ -199,7 +247,7 @@ def direct_unsplash(q: str, page: int) -> list[dict]:
 
 def direct_flickr(q: str) -> list[dict]:
     url = "https://www.flickr.com/services/feeds/photos_public.gne?" + urllib.parse.urlencode({"tags": q.replace(" ", ","), "tagmode": "any", "format": "json", "nojsoncallback": "1"})
-    raw, _ = get_bytes(url, timeout=6)
+    raw, _ = get_bytes(url, timeout=3)
     data = json.loads(raw.decode("utf-8", "replace"))
     out = []
     for it in data.get("items", [])[:20]:
@@ -214,10 +262,12 @@ def direct_flickr(q: str) -> list[dict]:
 
 
 def bing_images(source_id: str, q: str, page: int) -> list[dict]:
-    market = "zh-CN" if source_id in {"instagram", "x", "photohito", "ganref"} else "en-US"
-    params = {"q": q, "first": str((page - 1) * 35 + 1), "count": "35", "mmasync": "1", "setlang": "zh-Hans" if market == "zh-CN" else "en", "cc": "CN" if market == "zh-CN" else "US"}
+    # 按「实际查询语言」选择市场：日文/中文查询若硬走 en-US，Bing 只回无关新闻或随机缩略图。
+    cjk = bool(re.search(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]", q or ""))
+    market = "zh-CN" if cjk else "en-US"
+    params = {"q": q, "first": str((page - 1) * 35 + 1), "count": "35", "mmasync": "1", "mkt": market, "setlang": "zh-hans" if cjk else "en", "cc": "CN" if cjk else "US"}
     url = "https://www.bing.com/images/async?" + urllib.parse.urlencode(params)
-    raw, _ = get_bytes(url, timeout=9, extra={"Referer": "https://www.bing.com/images/search?q=" + urllib.parse.quote(q)})
+    raw, _ = get_bytes(url, timeout=5, extra={"Referer": "https://www.bing.com/images/search?q=" + urllib.parse.quote(q)})
     text = raw.decode("utf-8", "replace")
     matches = re.findall(r'<a[^>]+class="iusc"[^>]+m="([^"]+)"', text)
     out, seen = [], set()
@@ -251,12 +301,96 @@ def bing_images(source_id: str, q: str, page: int) -> list[dict]:
     return out
 
 
+def so_images(source_id: str, q: str, page: int) -> list[dict]:
+    """360 公开图片索引（中文/英文查询都能返回带相关标题的图片）；作为未开放匿名直连来源的主索引。"""
+    offset = str(max(0, (page - 1) * 30))
+    url = "https://image.so.com/j?" + urllib.parse.urlencode({"q": q, "src": "srp", "stat": "0", "sn": offset, "pn": offset, "rn": "24"})
+    raw, _ = get_bytes(url, timeout=7, extra={"Referer": "https://image.so.com/i?q=" + urllib.parse.quote(q)})
+    data = json.loads(raw.decode("utf-8", "replace"))
+    out: list[dict] = []
+    seen: set[str] = set()
+    for r in data.get("list", [])[:32]:
+        if not isinstance(r, dict):
+            continue
+        title = r.get("title") or r.get("litetitle") or ""
+        thumb = r.get("thumb") or r.get("img") or ""
+        full = r.get("img") or r.get("downurl") or thumb
+        if thumb.startswith("//"):
+            thumb = "https:" + thumb
+        if full.startswith("//"):
+            full = "https:" + full
+        if not thumb.startswith("http") or not full.startswith("http") or full in seen:
+            continue
+        seen.add(full)
+        link = r.get("link") or r.get("dspurl") or full
+        host = urllib.parse.urlparse(link).netloc or r.get("site") or urllib.parse.urlparse(full).netloc
+        if host.startswith("www."):
+            host = host[4:]
+        out.append(make_item(source_id, title or "推荐摄影图片", thumb, full, r.get("site") or host or "360图片", link,
+                             "公开图片索引 · 许可见原站", title or "", site=host, direct=False, tags=[host, "360图片"]))
+        if len(out) >= 24:
+            break
+    return out
+
+
+_RELEVANCE_STOP = {
+    "photography", "photo", "photos", "image", "images", "picture", "pictures", "pic", "pics",
+    "wallpaper", "wallpapers", "free", "stock", "hd", "4k", "high", "quality", "background",
+    "download", "the", "and", "for", "with", "from", "of", "in", "on", "to", "a", "an", "at", "by",
+}
+
+
+def _relevant_items(items: list[dict], query: str) -> list[dict]:
+    """显式关键词检索只保留标题/描述/来源路径确实命中关键词的卡片。
+    公开图片索引偶尔会返回缓存错配、新闻缩略图或完全无关的推荐；宁可让该来源报无结果，也不展示误导性图片。"""
+    q = (query or "").strip()
+    if not q or not items:
+        return items if not q else []
+    ascii_units: list[str] = []
+    for tok in re.findall(r"[a-zA-Z0-9]{2,}", q.lower()):
+        if tok in _RELEVANCE_STOP:
+            continue
+        root = tok[:-1] if len(tok) > 3 and tok.endswith("s") else tok
+        if root not in _RELEVANCE_STOP and root not in ascii_units:
+            ascii_units.append(root)
+    cjk_runs = re.findall(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]+", q)
+    cjk_units: list[str] = []
+    for run in cjk_runs:
+        if len(run) == 1:
+            if run not in cjk_units:
+                cjk_units.append(run)
+        else:
+            for i in range(len(run) - 1):
+                bg = run[i:i + 2]
+                if bg not in cjk_units:
+                    cjk_units.append(bg)
+    if not ascii_units and not cjk_units:
+        return items
+    need_a = max(1, int(len(ascii_units) * 0.55 + 0.999)) if ascii_units else 0
+    need_c = max(1, int(len(cjk_units) * 0.45 + 0.999)) if cjk_units else 0
+    out: list[dict] = []
+    for it in items:
+        hay = " ".join(str(it.get(k) or "") for k in ("title", "description", "sourceUrl", "originHost", "tags"))
+        hay = urllib.parse.unquote(hay).lower()
+        hits_a = 0
+        for tok in ascii_units:
+            if re.search(r"(?<![a-z0-9])" + re.escape(tok) + r"(?:s|es)?(?![a-z0-9])", hay):
+                hits_a += 1
+        hits_c = sum(1 for bg in cjk_units if bg in hay)
+        ok = (not ascii_units or hits_a >= need_a) and (not cjk_units or hits_c >= need_c)
+        if ok:
+            out.append(it)
+    return out
+
+
 def search_source(source_id: str, query: str, page: int) -> dict:
     if source_id not in SOURCES:
         raise ValueError("未知来源")
-    q = translate(query)
     name, template, _ = SOURCES[source_id]
     original = (query or "").strip()
+    # 没有关键词不是“不搜索”：每个已开启来源都随便挑一个通用摄影主题来推荐它的图片。
+    candidates = [translate(query)] if original else browse_candidates(source_id, page)
+    q = candidates[0]
     direct: list[dict] = []
     direct_error = ""
     adapter = {"openverse": direct_openverse, "wikimedia": direct_wikimedia, "flickr": direct_flickr}.get(source_id)
@@ -275,21 +409,56 @@ def search_source(source_id: str, query: str, page: int) -> dict:
 
     # 没开放匿名检索、直连失败或被限流：用通用图片索引取回与关键词相关的公开图片。
     # 平台名/账号词搜索容易返回新闻文章缩略图，因此纯账号词改为“摄影 + 关键词”。
-    index_q = q + " photography" if (source_id in {"instagram", "x", "behance", "500px", "photohito", "ganref"} or re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", q)) else q
-    if source_id in {"instagram", "x"} and original.startswith("@"):
-        index_q = original.lstrip("@") + " photography"
+    def index_query(qc: str) -> str:
+        if source_id in {"instagram", "x"} and original.startswith("@"):
+            return original.lstrip("@") + (" photography" if "photography" not in original.lower() else "")
+        # 显式关键词直接按用户意图检索；额外拼 photography 会把「flower」等宽词过度收窄（不同来源命中数可差 20 倍）。
+        return qc
+
     last_err = ""
-    for attempt in range(2):
+    # 有明确关键词：同一个词最多试 3 次。空白推荐：主题池里换着词试（索引偶尔对某个词返回空/限流），直到有图。
+    if original:
+        # 先按词典翻译后的查询；若索引返回全是无关内容，第二次回到原始中文查询并使用中文市场。
+        trials = [(q, 0), (original, 1)] if q.lower() != original.lower() else [(q, 0), (q, 1)]
+    else:
+        trials = [(c, 0) for c in candidates]
+    collected: list[dict] = []
+    collected_ids: set[str] = set()
+    used_index_q = q
+    for idx, (qc, attempt) in enumerate(trials):
+        index_q = index_query(qc)
         try:
-            found = bing_images(source_id, index_q, page)
+            with BING_SEM:
+                found = []
+                try:
+                    found = so_images(source_id, index_q, page)
+                except Exception:
+                    found = []
+                if not found:
+                    found = bing_images(source_id, index_q, page)
+            if found and original:
+                found = _relevant_items(found, index_q)
             if found:
-                note = "该来源本次未能直连，已通过开放图片索引抓取可访问的公开图片；卡片角标显示实际原图站点，点击原文可核对出处。"
-                if direct_error:
-                    note = name + " 直连受限，已切换开放索引：" + note
-                return {"ok": True, "items": found, "via": "index", "message": note, "query": index_q}
+                for it in found:
+                    if it["id"] not in collected_ids:
+                        collected_ids.add(it["id"]); collected.append(it)
+                used_index_q = index_q
+                # 空白推荐取到即有结果；明确关键词若译文查询只命中少量，再试原中文查询合并更贴合的图，最多两路、不空等。
+                rich = (not original) or len(collected) >= 8 or q.lower() == original.lower() or idx == len(trials) - 1
+                if rich:
+                    break
         except Exception as e:  # noqa: BLE001
             last_err = type(e).__name__
-            time.sleep(.45)
+        if idx + 1 < len(trials):
+            time.sleep(.12 if not original else .16 * (attempt + 1))
+    if collected:
+        if not direct_error:
+            note = "该来源没有开放匿名直连，本次通过公开图片索引推荐图片；卡片角标显示实际原图站点，点击原文可核对出处。"
+        else:
+            note = name + " 直连受限，已切换开放索引：该来源本次未能直连，已通过公开图片索引抓取可访问的公开图片；卡片角标显示实际原图站点，点击原文可核对出处。"
+        if not original:
+            note += " 本次未填关键词，已随机选用主题：「" + q + "」。"
+        return {"ok": True, "items": collected[:48], "via": "index", "message": note, "query": used_index_q}
     raise RuntimeError("未取到结果" + (("（直连:" + direct_error + "）") if direct_error else "") + (("（索引:" + last_err + "）") if last_err else ""))
 
 
@@ -538,6 +707,10 @@ def fetch_image(url: str) -> tuple[bytes, str]:
             for k in sorted(IMAGE_CACHE, key=lambda k: IMAGE_CACHE[k][2])[:24]:
                 IMAGE_CACHE.pop(k, None)
     origin = parsed.scheme + "://" + parsed.netloc + "/"
+    img_headers = {"Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"}
+    # 360 图片 CDN 对自身 Referer 的部分节点会 502；用无 Referer 的普通图片请求可稳定取回缩略图。
+    if not (parsed.hostname or "").lower().endswith(("qhimgs1.com", "qhimg.com")):
+        img_headers["Referer"] = origin
     candidates = [url]
     bing_host = re.match(r"^ts(\d+)\.(?:mm|explicit)\.bing\.net$", parsed.netloc)
     if bing_host:
@@ -548,7 +721,7 @@ def fetch_image(url: str) -> tuple[bytes, str]:
     last_exc = None
     for candidate in candidates:
         try:
-            raw, ctype = get_bytes(candidate, timeout=10, extra={"Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8", "Referer": origin}, limit=16 * 1024 * 1024)
+            raw, ctype = get_bytes(candidate, timeout=10, extra=img_headers, limit=16 * 1024 * 1024)
             if raw and len(raw) >= 16:
                 break
         except Exception as exc:  # noqa: BLE001
@@ -558,7 +731,7 @@ def fetch_image(url: str) -> tuple[bytes, str]:
     if raw is None and candidates:
         time.sleep(0.35)
         try:
-            raw, ctype = get_bytes(candidates[0], timeout=12, extra={"Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8", "Referer": origin}, limit=16 * 1024 * 1024)
+            raw, ctype = get_bytes(candidates[0], timeout=12, extra=img_headers, limit=16 * 1024 * 1024)
             if not raw or len(raw) < 16:
                 raw = ctype = None
         except Exception as exc:  # noqa: BLE001

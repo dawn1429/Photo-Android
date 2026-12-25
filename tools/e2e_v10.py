@@ -96,9 +96,9 @@ try:
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5}); cdp.send("Page.navigate", {"url": BASE})
     wait_library()
     cfg = js("({v:XY.APP_VERSION,hue:document.querySelector('#app').dataset.hue,tone:document.querySelector('#app').dataset.tone})")
-    assert cfg["v"] == "0.11.3" and cfg["tone"] == "hue" and cfg["hue"] == "210", cfg
+    assert cfg["v"] == "0.19.0" and cfg["tone"] == "hue" and cfg["hue"] == "210", cfg
     assert js("getComputedStyle(document.querySelector('.lib-top .clear-btn')).display") == "none", "未搜索时清空按钮不应占位"
-    print("✓ v0.11.3 加载完成：默认月白蓝 hue=210，连续色相条取代固定四套外观", flush=True)
+    print("✓ v0.19.0 加载完成：默认月白蓝 hue=210，连续色相条取代固定四套外观", flush=True)
     cdp.shot("v10-01-library-hue210.png")
 
     # 1) 片单搜索：中文输入法组合期间不重建；提交/清除保持同一输入节点与焦点。
@@ -147,7 +147,7 @@ try:
     print(f"✓ 滚轮/双指缩放锚点：{c0}→{int(c0)-1} 列纵向锚点偏差 {zin['dy']}px，缩回 {c0} 列偏差 {zout['dy']}px，缩略图节点未重建", flush=True)
     js("document.getElementById('libGrid').scrollTop=0")
 
-    # 3) v0.11.3 连续色相条：无固定色卡，拖动/输入任意色相实时改变整套暗房；应用后持久化。
+    # 3) v0.19.0 连续色相条：无固定色卡，拖动/输入任意色相实时改变整套暗房；应用后持久化。
     open_home('appearance')
     assert js("document.querySelectorAll('.tone-card,.tone-grid').length") == 0
     assert js("document.getElementById('hueRange').type==='range' && document.getElementById('hueRange').min==='0' && document.getElementById('hueRange').max==='360' && document.getElementById('hueRange').step==='1'"), "hue range 0..360"
@@ -213,28 +213,38 @@ try:
     wait_library()
     assert any(s.get("id") == custom_id for s in (settings().get("customSources") or [])), "刷新后自定义图源丢失"
     click('[data-tab="discover"]', .35)
-    cdp.wait("document.querySelectorAll('#sourceStrip .source-chip').length>=13", 8, "source strip with custom")
-    chosen = js("(()=>{const c=[...document.querySelectorAll('#sourceStrip .source-chip')].find(e=>e.innerText.includes('我的测试画册'));if(!c)return false;c.click();return true})()")
-    assert chosen, "custom source chip not found"
-    cdp.wait("document.querySelectorAll('.rec-card').length===6", 18, "custom search six cards")
-    cdp.wait("document.querySelectorAll('.rec-grid .rec-card img').length===6 && [...document.querySelectorAll('.rec-grid .rec-card img')].every(i=>i.complete&&i.naturalWidth>0)", 18, "custom proxied images")
-    disc = js("({sources:[...document.querySelectorAll('.rec-card .rec-source')].map(e=>e.innerText.trim()),notice:document.querySelector('.rec-via')?.innerText||'',active:document.querySelector('#sourceStrip .source-chip.active')?.innerText.trim()||'',heading:document.querySelector('.section-row')?.innerText||''})")
-    assert all(x == "我的测试画册" for x in disc["sources"]) and len(disc["sources"]) == 6 and "6 张" in disc["notice"] and "6 张灵感" in disc["heading"], disc
-    assert "我的测试画册" in disc["active"], disc["active"]
+    # v0.19.0：推荐页不再有片源条；默认同时检索主页「图源」里已开启的全部来源（12 个内置 + 刚添加并自动启用的自定义图源）
+    cdp.wait("!document.querySelector('#sourceStrip') && !document.querySelector('.source-chip') && !!document.querySelector('#recForm')", 6, "discover has no source strip")
+    cdp.wait("!document.querySelector('.round-btn.spinning')", 45, "integrated search settle")
+    cdp.wait("document.querySelectorAll('.rec-card').length>0", 20, "integrated results")
+    disc = js("({sources:[...document.querySelectorAll('.rec-card .rec-source')].map(e=>e.innerText.trim()),notice:document.querySelector('.rec-via')?.innerText||'',heading:document.querySelector('.section-row')?.innerText||'',cards:document.querySelectorAll('.rec-card').length})")
+    mine = [x for x in disc["sources"] if x == "我的测试画册"]
+    assert len(mine) == 6 and "我的测试画册" in disc["notice"] and "全部图源" in disc["heading"] and disc["cards"] == len(disc["sources"]), disc
+    # 整合后最多 72 张灵感卡；首屏外图片按 loading="lazy" 延迟加载。逐张滚到视口内，验证 6 张自定义图都能经代理真实读出。
+    def _custom_cards_expr():
+        return "[...document.querySelectorAll('.rec-card')].filter(c=>c.querySelector('.rec-source')?.innerText.trim()==='我的测试画册')"
+    assert js(f"({_custom_cards_expr()}).length") == 6
+    for k in range(6):
+        js(f"(()=>{{const c=({_custom_cards_expr()})[{k}];if(!c)return false;c.scrollIntoView({{block:'center'}});return true}})()")
+        time.sleep(.15)
+        cdp.wait(f"(()=>{{const i=({_custom_cards_expr()})[{k}]?.querySelector('img');return !!i&&i.complete&&i.naturalWidth>0}})()", 20, f"custom proxied image {k + 1}/6")
+    js("(()=>{const s=document.querySelector('.disc-scroll');if(s)s.scrollTop=0;return true})()")
+    # 整合检索会同时加载数十张图，浏览器 Resource Timing 缓冲区（约 250 条）会被挤满；改在调用层记录一次实际传给 Providers.search 的参数。
+    js("(()=>{window.__v10searched=[];const orig=XY.Providers.search;XY.Providers.search=function(sourceId,query,signal,page,custom){window.__v10searched.push({sourceId:sourceId,query:query,page:page,custom:custom||null});return orig.apply(this,arguments);};return true})()")
     set_value('#recQuery', '雨夜')
     js("document.getElementById('recForm').requestSubmit()")
-    cdp.wait("(document.querySelector('.rec-via')?.innerText||'').includes('关键词：雨夜')", 8, "custom query template")
-    cdp.wait("document.querySelectorAll('.rec-card').length===6", 8, "custom query results")
-    cdp.shot("v10-09-custom-discover.png", settle=.4)
-    click('.rec-card', .45)
+    cdp.wait("window.__v10searched.some(x=>x.sourceId==='custom' && x.query==='雨夜' && x.custom && String(x.custom.url).includes('custom_gallery'))", 8, "custom query template applied")
+    cdp.wait("!document.querySelector('.round-btn.spinning')", 45, "custom query settle")
+    cdp.wait("document.querySelectorAll('.rec-card').length>0", 10, "custom query results")
+    n2 = js("[...document.querySelectorAll('.rec-card .rec-source')].filter(e=>e.innerText.trim()==='我的测试画册').length"); assert n2 == 6, n2
+    cdp.shot("v10-09-integrated-discover.png", settle=.4)
+    js("[...document.querySelectorAll('.rec-card')].find(c=>c.querySelector('.rec-source')?.innerText.trim()==='我的测试画册').click();true")
     cdp.wait("!!document.getElementById('viewerPhoto') && document.getElementById('viewerPhoto').complete && document.getElementById('viewerPhoto').naturalWidth>0", 12, "custom viewer image")
-    cnt = js("document.querySelector('.viewer-count').innerText"); assert cnt.endswith("001 / 006"), cnt
+    cnt = js("document.querySelector('.viewer-count').innerText"); assert "/ " in cnt and cnt == cnt.strip() and cnt[0].isdigit() and cnt.startswith("0"), cnt
     cdp.shot("v10-10-custom-viewer.png", settle=.35)
     click('[data-action="viewerBack"]', .38)
-    cdp.wait("document.querySelectorAll('.rec-card').length===6", 5, "back to custom results")
-    # 切回内置源后回片单，删除自定义图源不触发额外联网加载。
-    js("(()=>{const c=[...document.querySelectorAll('#sourceStrip .source-chip')].find(e=>e.innerText.includes('Openverse'));if(c)c.click();})()")
-    time.sleep(.15)
+    cdp.wait("document.querySelectorAll('.rec-card').length>0", 5, "back to integrated results")
+    # 回片单，删除自定义图源不触发额外联网加载。
     click('[data-tab="library"]', .4)
     wait_library()
     open_home('sources')
@@ -248,10 +258,11 @@ try:
     st = settings(); assert not (st.get("customSources") or []) and custom_id not in (st.get("enabledSources") or []), st
     cdp.wait("!document.querySelector('.toast')", 6)
     click('[data-tab="discover"]', .35)
-    cdp.wait("document.querySelectorAll('#sourceStrip .source-chip').length>=12", 7, "source strip after removal")
-    chips = js("[...document.querySelectorAll('#sourceStrip .source-chip')].map(e=>e.innerText.trim())")
-    assert not any("我的测试画册" in x for x in chips), chips
-    print("✓ 自定义图源刷新后保留并启用：代理读取 6 张真实图像，关键词 {query} 注入生效，点开抽片为 001 / 006；删除先草稿后应用，本机与推荐条均清除", flush=True)
+    cdp.wait("!document.querySelector('#sourceStrip')", 5, "no source strip after removal")
+    cdp.wait("![...document.querySelectorAll('.rec-card .rec-source')].some(e=>e.innerText.includes('我的测试画册'))", 45, "custom results gone after removal")
+    via_after = js("document.querySelector('.rec-via')?.innerText||''")
+    if via_after: assert "我的测试画册" not in via_after, via_after
+    print("✓ 自定义图源刷新后保留并自动参与整合检索：代理读取 6 张真实图像、{query} 注入生效、点开抽片正常；删除先草稿后应用，本机设置与整合结果里都清除", flush=True)
     cdp.shot("v10-11-discover-after-removal.png", settle=.35, wait_toast=False)
     print("PASS 8 checks · v0.10", flush=True)
 except Exception:

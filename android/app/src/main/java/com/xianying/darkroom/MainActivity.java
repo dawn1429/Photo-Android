@@ -7,6 +7,7 @@ import android.content.ClipDescription;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -42,6 +43,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.FileOutputStream;
 import java.io.File;
 import java.io.FilterInputStream;
@@ -50,6 +52,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -61,22 +64,25 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Photo Android 安装壳。
  *
  * 网页资源全部打包在 APK assets/www 中，通过 https://xianying.local 安全来源交给 WebView，
  * 因此 IndexedDB、localStorage、File API 与 Service Worker 的安全上下文行为接近 HTTPS PWA。
- * 只有 /api/search 与 /api/image 请求经本机 Java 转发到用户配置的 server.py 地址。
+ * 联网检索与图片下载完全在手机端完成：JS 通过原生异步 HTTP 桥访问公开检索接口/索引，图片经 /api/image 由手机直接抓取。
  */
 public class MainActivity extends Activity {
     private static final String TAG = "PhotoNative";
     private static final String APP_HOST = "xianying.local";
     private static final String HOME_URL = "https://" + APP_HOST + "/index.html";
-    private static final String PREFS = "xianying_native";
-    private static final String KEY_API_BASE = "api_base";
-    private static final String DEFAULT_API_BASE = "http://192.168.1.126:8765";
     private static final String VERSION_NAME = BuildConfig.VERSION_NAME;
+    private static final String BROWSER_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+    private static final int MAX_TEXT_RESPONSE = 3 * 1024 * 1024;
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int DARK_BG = Color.rgb(7, 11, 16);
     private static final int MAX_INCOMING_IMAGES = 30;
@@ -92,6 +98,7 @@ public class MainActivity extends Activity {
     private ClipData activeDragClip;
     private ClipDescription activeDragDescription;
     private static final String GALLERY_ALBUM = "Photo";
+    private final ExecutorService networkPool = Executors.newFixedThreadPool(4);
 
     private static class IncomingImage {
         final String id;
@@ -110,6 +117,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // 无论系统是否开启自动旋转/方向锁定，Photo 始终只以竖屏运行。
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         getWindow().setStatusBarColor(DARK_BG);
         getWindow().setNavigationBarColor(DARK_BG);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -174,7 +183,10 @@ public class MainActivity extends Activity {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        // fullSensor 跟随重力旋转；明确请求 WebView 按新横/竖屏尺寸重新布局并触发页面 resize。
+        // 固定竖屏；若分屏/折叠屏等系统路径短暂给出横屏配置，立即重新声明竖屏请求。
+        if (newConfig.orientation != Configuration.ORIENTATION_PORTRAIT) {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        }
         if (webView != null) {
             webView.requestLayout();
             webView.invalidate();
@@ -206,6 +218,7 @@ public class MainActivity extends Activity {
             try { permission.release(); } catch (Exception ignored) { /* already released */ }
         }
         dragPermissions.clear();
+        try { networkPool.shutdownNow(); } catch (Exception ignored) { /* noop */ }
         synchronized (incomingImages) { incomingImages.clear(); }
         if (filePathCallback != null) {
             filePathCallback.onReceiveValue(null);
@@ -799,96 +812,25 @@ public class MainActivity extends Activity {
         });
     }
 
-    private SharedPreferences prefs() {
-        return getSharedPreferences(PREFS, MODE_PRIVATE);
-    }
-
-    private String getApiBase() {
-        String saved = prefs().getString(KEY_API_BASE, DEFAULT_API_BASE);
-        String normalized = normalizeApiBase(saved);
-        return normalized == null ? DEFAULT_API_BASE : normalized;
-    }
-
-    /** 仅允许 http/https 的服务器原点或子路径；省略协议时按 http:// 处理。 */
-    private static String normalizeApiBase(String raw) {
-        if (raw == null) return null;
-        String s = raw.trim();
-        if (s.isEmpty()) return null;
-        if (!s.matches("(?i)^https?://.*")) s = "http://" + s;
-        while (s.endsWith("/")) s = s.substring(0, s.length() - 1);
-        try {
-            URL url = new URL(s);
-            String protocol = url.getProtocol().toLowerCase(Locale.ROOT);
-            if (!protocol.equals("http") && !protocol.equals("https")) return null;
-            if (url.getHost() == null || url.getHost().isEmpty()) return null;
-            if (url.getQuery() != null || url.getRef() != null || url.getUserInfo() != null) return null;
-            return s;
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    private void showServerDialog() {
-        final EditText input = new EditText(this);
-        input.setSingleLine(true);
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        input.setText(getApiBase());
-        input.setSelection(input.getText().length());
-        input.setHint(DEFAULT_API_BASE);
-        int pad = Math.round(22 * getResources().getDisplayMetrics().density);
-        FrameLayout box = new FrameLayout(this);
-        box.setPadding(pad, pad / 2, pad, 0);
-        box.addView(input, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        AlertDialog dialog = new AlertDialog.Builder(this)
-            .setTitle("安卓版 · 推荐服务地址")
-            .setMessage("电脑运行 python server.py，手机与电脑连接同一个 Wi‑Fi。\n填写电脑地址，例如 http://192.168.1.126:8765\n只影响联网推荐与图片下载；已保存的片单、批注和外观都在手机本机。")
-            .setView(box)
-            .setNegativeButton("取消", null)
-            .setNeutralButton("恢复默认", null)
-            .setPositiveButton("保存并重连", null)
-            .create();
-        dialog.setOnShowListener(d -> {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                String normalized = normalizeApiBase(input.getText().toString());
-                if (normalized == null) {
-                    input.setError("请输入 http:// 或 https:// 开头的有效地址");
-                    return;
-                }
-                prefs().edit().putString(KEY_API_BASE, normalized).apply();
-                Toast.makeText(this, "已保存，正在重新连接推荐服务", Toast.LENGTH_SHORT).show();
-                dialog.dismiss();
-                if (webView != null) webView.loadUrl(HOME_URL);
-            });
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
-                prefs().edit().putString(KEY_API_BASE, DEFAULT_API_BASE).apply();
-                Toast.makeText(this, "已恢复默认地址", Toast.LENGTH_SHORT).show();
-                dialog.dismiss();
-                if (webView != null) webView.loadUrl(HOME_URL);
-            });
-        });
-        dialog.show();
-    }
-
     /** 提供给网页的少量原生能力；不暴露文件系统、任意 Intent 或任意 URL 请求。 */
     private class NativeBridge {
         @JavascriptInterface
-        public String getServerInfo() {
-            try {
-                JSONObject info = new JSONObject();
-                info.put("apiBase", getApiBase());
-                info.put("defaultBase", DEFAULT_API_BASE);
-                info.put("version", VERSION_NAME);
-                return info.toString();
-            } catch (Exception e) {
-                return "{}";
-            }
+        public boolean isStandaloneOnline() {
+            return true;
         }
 
         @JavascriptInterface
-        public void openServerSettings() {
-            runOnUiThread(() -> {
-                if (!isFinishing() && !isDestroyed()) showServerDialog();
+        public void httpGetText(String requestId, String url, String headersJson, int timeoutMs) {
+            if (requestId == null || requestId.isEmpty() || url == null) return;
+            final int timeout = Math.max(3000, Math.min(30000, timeoutMs <= 0 ? 12000 : timeoutMs));
+            networkPool.execute(() -> {
+                String result = nativeHttpGetText(requestId, url, headersJson, timeout);
+                runOnUiThread(() -> {
+                    if (webView == null) return;
+                    try {
+                        webView.evaluateJavascript("window.__nativeHttpDone&&window.__nativeHttpDone(" + JSONObject.quote(result) + ")", null);
+                    } catch (Exception ignored) { /* page closed */ }
+                });
             });
         }
 
@@ -1050,57 +992,167 @@ public class MainActivity extends Activity {
         return "{\"ok\":false,\"error\":\"" + safe + "\"}";
     }
 
+    private static URL checkedHttpUrl(String raw) throws IOException {
+        String s = raw == null ? "" : raw.trim();
+        if (s.startsWith("//")) s = "https:" + s;
+        URL url = new URL(s);
+        String protocol = url.getProtocol() == null ? "" : url.getProtocol().toLowerCase(Locale.ROOT);
+        if (!protocol.equals("http") && !protocol.equals("https")) throw new IOException("仅支持 http/https 地址");
+        if (url.getHost() == null || url.getHost().isEmpty()) throw new IOException("网址缺少主机名");
+        return url;
+    }
+
+    private static URL normalizeRemoteImageUrl(String raw) throws IOException {
+        URL url = checkedHttpUrl(raw);
+        String host = url.getHost() == null ? "" : url.getHost().toLowerCase(Locale.ROOT);
+        Matcher m = Pattern.compile("^ts(\\d+)\\.(?:mm|explicit)\\.bing\\.net$").matcher(host);
+        if (m.matches()) {
+            String mapped = url.getProtocol() + "://tse" + m.group(1) + ".mm.bing.net" + (url.getFile() == null ? "" : url.getFile());
+            return checkedHttpUrl(mapped);
+        }
+        return url;
+    }
+
+    /** 在手机自己的网络连接上读取小型文本响应（JSON/HTML），结果通过 window.__nativeHttpDone 回调页面。 */
+    private String nativeHttpGetText(String requestId, String rawUrl, String headersJson, int timeoutMs) {
+        JSONObject result = new JSONObject();
+        HttpURLConnection connection = null;
+        InputStream input = null;
+        try {
+            result.put("id", requestId);
+            URL url = checkedHttpUrl(rawUrl);
+            Map<String, String> headers = new HashMap<>();
+            if (headersJson != null && !headersJson.trim().isEmpty()) {
+                JSONObject custom = new JSONObject(headersJson);
+                java.util.Iterator<String> keys = custom.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    if (key == null || key.isEmpty() || key.equalsIgnoreCase("Host") || key.equalsIgnoreCase("Connection") || key.equalsIgnoreCase("Content-Length")) continue;
+                    headers.put(key, custom.optString(key, ""));
+                }
+            }
+            if (!headers.containsKey("User-Agent")) headers.put("User-Agent", BROWSER_UA + " XianyingAndroid/" + VERSION_NAME);
+            if (!headers.containsKey("Accept-Language")) headers.put("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8,ja;q=0.7");
+            if (!headers.containsKey("Accept")) headers.put("Accept", "*/*");
+            for (int redirect = 0; redirect < 6; redirect++) {
+                connection = (HttpURLConnection) url.openConnection();
+                connection.setRequestMethod("GET");
+                connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(Math.min(timeoutMs, 8000));
+                connection.setReadTimeout(timeoutMs);
+                for (Map.Entry<String, String> entry : headers.entrySet()) connection.setRequestProperty(entry.getKey(), entry.getValue());
+                int code = connection.getResponseCode();
+                if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                    String location = connection.getHeaderField("Location");
+                    connection.disconnect(); connection = null;
+                    if (location == null || location.isEmpty()) throw new IOException("重定向缺少地址");
+                    url = checkedHttpUrl(new URL(url, location).toString());
+                    continue;
+                }
+                result.put("status", code);
+                String ctype = connection.getContentType();
+                if (ctype == null) ctype = "";
+                result.put("contentType", ctype);
+                boolean ok = code >= 200 && code < 300;
+                result.put("ok", ok);
+                input = code >= 400 ? connection.getErrorStream() : connection.getInputStream();
+                if (input == null) input = new ByteArrayInputStream(new byte[0]);
+                if (!ok) {
+                    result.put("error", "HTTP " + code);
+                    result.put("body", "");
+                    return result.toString();
+                }
+                ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                byte[] chunk = new byte[16384];
+                int total = 0, read;
+                while ((read = input.read(chunk)) != -1) {
+                    total += read;
+                    if (total > MAX_TEXT_RESPONSE) throw new IOException("检索响应过大");
+                    buffer.write(chunk, 0, read);
+                }
+                Charset charset = StandardCharsets.UTF_8;
+                Matcher cm = Pattern.compile("(?i)charset=([a-zA-Z0-9_\\-]+)").matcher(ctype);
+                if (cm.find()) {
+                    try { charset = Charset.forName(cm.group(1)); } catch (Exception ignored) { /* fallback utf-8 */ }
+                }
+                result.put("body", new String(buffer.toByteArray(), charset));
+                return result.toString();
+            }
+            throw new IOException("重定向次数过多");
+        } catch (Exception e) {
+            try {
+                if (!result.has("id")) result.put("id", requestId == null ? "" : requestId);
+                result.put("ok", false);
+                String message = e.getMessage();
+                if (message == null || message.isEmpty()) message = e.getClass().getSimpleName();
+                result.put("error", message.length() > 180 ? message.substring(0, 180) : message);
+            } catch (Exception ignored) { /* noop */ }
+            return result.toString();
+        } finally {
+            try { if (input != null) input.close(); } catch (Exception ignored) { /* noop */ }
+            try { if (connection != null) connection.disconnect(); } catch (Exception ignored) { /* noop */ }
+        }
+    }
+
     /**
-     * 把页面里的同源 /api/search、/api/image 请求转发到用户配置的电脑端 server.py。
-     * 只做 GET 透传，不读取或改写页面数据；响应流关闭时断开上游连接。
+     * 手机端独立联网图片代理：只允许公开 http/https 图片地址，由手机自己的网络直接获取，带目标站点 Referer 与移动浏览器 UA。
+     * 页面里的同源 /api/image?url=... 由这里流式回给 WebView；不再依赖电脑上的 server.py。
      */
     private WebResourceResponse proxyApi(Uri uri, String path) {
-        final HttpURLConnection connection;
+        if (!"/api/image".equals(path)) {
+            byte[] bytes = jsonError("当前版本使用手机端独立检索，无需电脑服务").getBytes(StandardCharsets.UTF_8);
+            return new WebResourceResponse("application/json", "utf-8", 410, "Gone", noStoreHeaders(), new ByteArrayInputStream(bytes));
+        }
+        HttpURLConnection connection = null;
         try {
-            String query = uri.getEncodedQuery();
-            String target = getApiBase() + path + (query == null || query.isEmpty() ? "" : "?" + query);
-            URL url = new URL(target);
-            connection = (HttpURLConnection) url.openConnection();
-            connection.setRequestMethod("GET");
-            connection.setInstanceFollowRedirects(true);
-            connection.setConnectTimeout(5500);
-            connection.setReadTimeout(path.equals("/api/search") ? 45000 : 60000);
-            connection.setRequestProperty("Accept", path.equals("/api/search") ? "application/json" : "image/*,*/*;q=0.8");
-            connection.setRequestProperty("User-Agent", "XianyingAndroid/" + VERSION_NAME);
-            int code = connection.getResponseCode();
-            InputStream raw = code >= 400 ? connection.getErrorStream() : connection.getInputStream();
-            if (raw == null) raw = new ByteArrayInputStream(new byte[0]);
-            final HttpURLConnection toClose = connection;
-            InputStream wrapped = new FilterInputStream(raw) {
-                @Override
-                public void close() throws IOException {
-                    try { super.close(); } finally { toClose.disconnect(); }
+            String raw = uri.getQueryParameter("url");
+            if (raw == null || raw.trim().isEmpty()) return plainError(400, "缺少图片地址");
+            URL url = normalizeRemoteImageUrl(raw);
+            for (int redirect = 0; redirect < 6; redirect++) {
+                connection = (HttpURLConnection) url.openConnection();
+                connection.setRequestMethod("GET");
+                connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(8000);
+                connection.setReadTimeout(30000);
+                connection.setRequestProperty("User-Agent", BROWSER_UA + " XianyingAndroid/" + VERSION_NAME);
+                connection.setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8");
+                connection.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
+                connection.setRequestProperty("Referer", url.getProtocol() + "://" + url.getHost() + "/");
+                int code = connection.getResponseCode();
+                if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                    String location = connection.getHeaderField("Location");
+                    connection.disconnect(); connection = null;
+                    if (location == null || location.isEmpty()) return plainError(502, "远端图片重定向无效");
+                    url = normalizeRemoteImageUrl(new URL(url, location).toString());
+                    continue;
                 }
-            };
-            String contentType = connection.getContentType();
-            if (contentType == null || contentType.trim().isEmpty()) {
-                contentType = path.equals("/api/search") ? "application/json" : "application/octet-stream";
+                if (code < 200 || code >= 300) {
+                    connection.disconnect(); connection = null;
+                    return plainError(code >= 400 ? code : 502, "远端图片不可用");
+                }
+                InputStream rawStream = connection.getInputStream();
+                if (rawStream == null) { connection.disconnect(); return plainError(502, "远端图片为空"); }
+                final HttpURLConnection toClose = connection;
+                InputStream wrapped = new FilterInputStream(rawStream) {
+                    @Override public void close() throws IOException { try { super.close(); } finally { toClose.disconnect(); } }
+                };
+                String contentType = connection.getContentType();
+                if (contentType == null || contentType.trim().isEmpty()) contentType = "image/jpeg";
+                String mime = contentType, charset = null;
+                String[] parts = contentType.split(";");
+                if (parts.length > 0) mime = parts[0].trim();
+                for (int i = 1; i < parts.length; i++) {
+                    String part = parts[i].trim();
+                    if (part.toLowerCase(Locale.ROOT).startsWith("charset=")) charset = part.substring(8).trim();
+                }
+                String reason = connection.getResponseMessage();
+                if (reason == null || reason.isEmpty()) reason = "OK";
+                return new WebResourceResponse(mime, charset, code, reason, noStoreHeaders(), wrapped);
             }
-            String mime = contentType;
-            String charset = null;
-            String[] parts = contentType.split(";");
-            if (parts.length > 0) mime = parts[0].trim();
-            for (int i = 1; i < parts.length; i++) {
-                String part = parts[i].trim();
-                if (part.toLowerCase(Locale.ROOT).startsWith("charset=")) charset = part.substring(8).trim();
-            }
-            if (charset == null && (mime.startsWith("text/") || mime.equals("application/json"))) charset = "utf-8";
-            String reason = connection.getResponseMessage();
-            if (reason == null || reason.isEmpty()) reason = code >= 400 ? "Error" : "OK";
-            return new WebResourceResponse(mime, charset, code, reason, noStoreHeaders(), wrapped);
+            return plainError(502, "远端图片重定向次数过多");
         } catch (Exception e) {
-            String msg = "连不上推荐服务。请在侧栏 › 外观与图源 › 图源 › 安卓版推荐服务，检查电脑地址、Wi‑Fi 与 server.py 是否已启动。";
-            if (path.equals("/api/search")) {
-                byte[] bytes = jsonError(msg).getBytes(StandardCharsets.UTF_8);
-                return new WebResourceResponse("application/json", "utf-8", 502, "Bad Gateway", noStoreHeaders(), new ByteArrayInputStream(bytes));
-            }
-            byte[] bytes = msg.getBytes(StandardCharsets.UTF_8);
-            return new WebResourceResponse("text/plain", "utf-8", 502, "Bad Gateway", noStoreHeaders(), new ByteArrayInputStream(bytes));
+            try { if (connection != null) connection.disconnect(); } catch (Exception ignored) { /* noop */ }
+            return plainError(502, "手机网络无法加载这张图片");
         }
     }
 }

@@ -85,30 +85,35 @@ try:
 
     # 1) 推荐已去演示精选，只有真实在线来源。
     cfg = js("({v:XY.APP_VERSION,ids:XY.SOURCES.map(s=>s.id),legacy:typeof XY.DEMO_RECS})")
-    assert cfg["v"] == "0.11.3" and "featured" not in cfg["ids"] and cfg["legacy"] == "undefined", cfg
+    assert cfg["v"] == "0.19.0" and "featured" not in cfg["ids"] and cfg["legacy"] == "undefined", cfg
     click('[data-tab="discover"]', .45)
     cdp.wait("document.querySelectorAll('.rec-card').length>=6", 55, "real discover results")
     cdp.wait("document.querySelectorAll('.rec-grid .rec-card img').length>=6 && [...document.querySelectorAll('.rec-grid .rec-card img')].slice(0,4).every(i=>i.complete&&i.naturalWidth>0)", 30, "real rec photos")
-    disc = js("({title:document.querySelector('.disc-head h1').innerText,chips:[...document.querySelectorAll('#sourceStrip .source-chip')].map(e=>e.innerText.trim()),notice:document.querySelector('.disc-notice')?.innerText||'',cards:document.querySelectorAll('.rec-card').length,src:document.querySelector('#sourceStrip .source-chip.active')?.innerText||''})")
-    assert disc["title"] == "推荐" and "精选" not in "".join(disc["chips"]) and not any("今日精选" in x for x in disc["chips"]), disc
-    print(f"✓ 推荐只剩真实来源：{disc['src'].strip()} 当前 {disc['cards']} 张，来源切换无「精选」演示", flush=True)
+    disc = js("({title:document.querySelector('.disc-head h1').innerText,strip:!!document.querySelector('#sourceStrip'),cards:document.querySelectorAll('.rec-card').length,via:document.querySelector('.rec-via')?.innerText||'',heading:document.querySelector('.section-row')?.innerText||''})")
+    assert disc["title"] == "推荐" and not disc["strip"] and disc["cards"] >= 6 and "全部图源" in disc["heading"] and "已同时检索" in disc["via"], disc
+    print(f"✓ 推荐不再选片源：整合全部已开启图源一次搜出 {disc['cards']} 张 · {disc['via'][:46]}…", flush=True)
     cdp.shot("v09-01-discover-real.png")
 
     # 2) 推荐顺序 = 抽片左右滑顺序，且图片可左右切。
     rec_items = js("[...document.querySelectorAll('.rec-card')].map(e=>({id:e.dataset.open,title:e.querySelector('.rec-meta strong')?.innerText||''}))")
     n = len(rec_items); assert n >= 6
-    click('.rec-card', .5)
+    # 整合后的首个结果可能是黑白作品（如 Wikimedia 的 Adams 风景），无法验证 R/G/B 三条彩色曲线。
+    # 从可见缩略图里挑色彩最丰富且后面还有下一张的作品作为第 1 个查看目标，保证直方图测试数据稳定。
+    picked = js("""(()=>{const cs=[...document.querySelectorAll('.rec-card')];let best=0,bs=-1;cs.forEach((c,i)=>{if(i>=cs.length-1)return;const img=c.querySelector('img');if(!img||!img.complete||!img.naturalWidth)return;try{const cv=document.createElement('canvas');cv.width=24;cv.height=24;const x=cv.getContext('2d');x.drawImage(img,0,0,24,24);const d=x.getImageData(0,0,24,24).data;let sc=0;for(let k=0;k<d.length;k+=4){const r=d[k],g=d[k+1],b=d[k+2];const mx=Math.max(r,g,b),mn=Math.min(r,g,b);if(mx>40)sc+=mx-mn;}if(sc>bs){bs=sc;best=i;}}catch(e){}});return {best,bs};})()""")
+    assert picked["bs"] > 800, picked
+    pick = picked["best"]
+    js("document.querySelectorAll('.rec-card')[%d].click();true" % pick); time.sleep(.5)
     cdp.wait("!!document.getElementById('viewerPhoto') && document.getElementById('viewerPhoto').complete && document.getElementById('viewerPhoto').naturalWidth>0", 15, "rec viewer")
     assert js("document.querySelector('.dock-btn.active').dataset.tab") == "viewer"
     c0 = js("document.querySelector('.viewer-count').innerText"); a0 = js("document.getElementById('viewerPhoto').innerText||document.getElementById('viewerPhoto').alt")
-    assert c0.endswith(f"001 / {n:03d}"), c0
-    assert rec_items[0]["title"] in a0 or a0 == rec_items[0]["title"], (rec_items[0], a0)
+    assert c0.endswith(f"{pick + 1:03d} / {n:03d}"), c0
+    assert rec_items[pick]["title"] in a0 or a0 == rec_items[pick]["title"], (rec_items[pick], a0)
     drag('#viewerStage', 315, 410, -190, 0, settle=.55)
     c1 = js("document.querySelector('.viewer-count').innerText"); a1 = js("document.getElementById('viewerPhoto').alt")
-    assert c1.endswith(f"002 / {n:03d}") and a1 == rec_items[1]["title"], (c0, c1, a1, rec_items[:2])
+    assert c1.endswith(f"{pick + 2:03d} / {n:03d}") and a1 == rec_items[pick + 1]["title"], (c0, c1, a1, rec_items[pick:pick + 2])
     drag('#viewerStage', 80, 410, 190, 0, settle=.55)
     assert js("document.querySelector('.viewer-count').innerText") == c0
-    print(f"✓ 从推荐打开后抽片队列共 {n} 张，左滑到推荐第 2 张、右滑回第 1 张，顺序/标题完全一致", flush=True)
+    print(f"✓ 从推荐打开彩色作品 #{pick + 1} 后抽片队列共 {n} 张，左滑到第 {pick + 2} 张、右滑回第 {pick + 1} 张，顺序/标题完全一致", flush=True)
     cdp.shot("v09-02-rec-viewer-order.png")
 
     # 3) 上滑详情：无标题/文件名/收藏时间/状态；真实 RGB 彩色曲线。
@@ -128,7 +133,7 @@ try:
 
     # 4) 推荐图直接点收藏：自动下载导入，并自动加入「默认分组」。
     click('.viewer-top .heart-btn', .25)
-    fav_item_id = rec_items[0]["id"]
+    fav_item_id = rec_items[pick]["id"]
     cdp.wait("document.querySelector('.viewer-top .heart-btn')?.classList.contains('fav')", 35, "favorite materialized")
     tt = toast_text() or js("window.__lastToast||''"); 
     cdp.wait("(document.querySelector('.toast')?.innerText||'').includes('已收藏并导入片单')", 8, "favorite toast")
@@ -175,18 +180,24 @@ try:
     click('.home-dot', .35); cdp.wait("!!document.querySelector('.home-sheet')", 4, "appearance live")
     saved_before = js("JSON.parse(localStorage.getItem('xianying.settings.v1')||'{}').opacity")
     js("window.__homeNode=document.querySelector('.home-sheet');window.__phone=document.querySelector('#app')")
-    def look(): return js("(()=>{const p=document.querySelector('#app'),s=getComputedStyle(p),h=document.querySelector('.home-sheet')?.getBoundingClientRect();return {a1:p.style.getPropertyValue('--a1'),a2:p.style.getPropertyValue('--a2'),ab:getComputedStyle(p).getPropertyValue('--a1').trim(),hi:p.style.getPropertyValue('--hi'),blur:p.style.getPropertyValue('--blur'),bg1:p.style.getPropertyValue('--bg1'),aura:p.style.getPropertyValue('--aura'),bg:s.backgroundImage,sheet:!!h,op:document.getElementById('opacityOut').textContent,hiOut:document.getElementById('highlightOut').textContent,same:window.__homeNode===document.querySelector('.home-sheet'),rangeH:document.querySelector('.glass-range').getBoundingClientRect().height}})()")
+    def look(): return js("(()=>{const p=document.querySelector('#app'),s=getComputedStyle(p),h=document.querySelector('.home-sheet')?.getBoundingClientRect();return {a1:p.style.getPropertyValue('--a1'),a2:p.style.getPropertyValue('--a2'),ab:getComputedStyle(p).getPropertyValue('--a1').trim(),hi:p.style.getPropertyValue('--hi'),blur:p.style.getPropertyValue('--blur'),bg1:p.style.getPropertyValue('--bg1'),bg2:p.style.getPropertyValue('--bg2'),aura:p.style.getPropertyValue('--aura'),bg:s.backgroundImage,sheet:!!h,op:document.getElementById('opacityOut').textContent,hiOut:document.getElementById('highlightOut').textContent,same:window.__homeNode===document.querySelector('.home-sheet'),rangeH:document.querySelector('.glass-range').getBoundingClientRect().height}})()")
     base = look(); assert base["same"] and base["rangeH"] >= 23.9, base
+    assert js("!document.querySelector('.appearance-sub') && !document.querySelector('.appearance-note')"), "外观页两段说明字样应删除"
+    anim = js("(()=>{const app=document.querySelector('#app'),a=document.querySelector('#app .ambient');document.documentElement.classList.add('native-android');const on=getComputedStyle(a).animationName;app.dataset.glow='off';const off=getComputedStyle(a).animationName;app.dataset.glow='on';const again=getComputedStyle(a).animationName;document.documentElement.classList.remove('native-android');return {on:on,off:off,again:again};})()")
+    assert anim == {"on": "glowBreath", "off": "none", "again": "glowBreath"}, anim
     set_value('#opacityRange','15'); set_value('#highlightRange','0'); cdp.wait("document.getElementById('opacityOut').textContent==='15%'", 2); time.sleep(.3)
     lo = look(); assert lo["same"] and lo["op"] == "15%" and lo["hiOut"] == "0%" and lo["a1"] != base["a1"] and lo["hi"] != base["hi"], (base, lo)
+    assert float(lo["a1"]) >= .52 and float(lo["bg1"]) <= .02 and float(lo["aura"]) <= .05, lo
     cdp.shot("v09-07-appearance-dense-matte.png", settle=.2)
     set_value('#opacityRange','100'); set_value('#highlightRange','100'); cdp.wait("document.getElementById('opacityOut').textContent==='100%'", 2); time.sleep(.3)
     hi = look(); assert hi["same"] and hi["op"] == "100%" and hi["hiOut"] == "100%" and hi["a1"] != lo["a1"] and hi["hi"] != lo["hi"] and hi["blur"] != lo["blur"] and hi["bg"] != lo["bg"], (lo, hi)
+    assert float(hi["a1"]) <= .04 and float(hi["bg1"]) >= .6 and float(hi["bg2"]) >= .43 and float(hi["aura"]) >= 1.05, hi
     cdp.shot("v09-08-appearance-clear-bright.png", settle=.2)
     dblur = abs(float(lo["blur"].replace("px","")) - float(hi["blur"].replace("px","")))
     assert dblur >= 30 and abs(float(hi["a1"]) - float(lo["a1"])) > .2, (lo, hi)
+    assert abs(float(hi["a1"]) - float(lo["a1"])) >= .45 and abs(float(hi["bg1"]) - float(lo["bg1"])) >= .55, (lo, hi)
     assert js("JSON.parse(localStorage.getItem('xianying.settings.v1')||'{}').opacity") == saved_before, "live preview should not save before apply"
-    print(f"✓ 外观实时预览跨度：磨砂厚({lo['blur']},面光{lo['a1']}) ↔ 透亮薄({hi['blur']},面光{hi['a1']})，高光 {lo['hi']}→{hi['hi']}，弹层不重建且未确认不写入", flush=True)
+    print(f"✓ 外观实时预览跨度：磨砂厚({lo['blur']},面光{lo['a1']}) ↔ 透亮薄({hi['blur']},面光{hi['a1']})，高光 {lo['hi']}→{hi['hi']}（bg1 {lo['bg1']}→{hi['bg1']}、aura {lo['aura']}→{hi['aura']}），安卓轻量模式下动态高光仍在呼吸；弹层不重建且未确认不写入", flush=True)
     # 应用当前极端外观，验证背景和控件一起持久化；随后可选取消不清持久值。
     click('[data-action="applyAppearance"]', .5); cdp.wait("!document.querySelector('.home-sheet')", 4, "applied")
     saved = js("JSON.parse(localStorage.getItem('xianying.settings.v1')||'{}')")

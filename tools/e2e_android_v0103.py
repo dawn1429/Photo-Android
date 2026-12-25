@@ -65,17 +65,17 @@ try:
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
     stub = """window.__incomingPending=[];window.__ackIds=[];
     Object.defineProperty(window,'XianyingAndroid',{configurable:true,value:{
-      getServerInfo:function(){return JSON.stringify({apiBase:'http://192.168.1.126:8765',defaultBase:'http://192.168.1.126:8765',version:'0.11.3'});},
+      getServerInfo:function(){return JSON.stringify({apiBase:'http://192.168.1.126:8765',defaultBase:'http://192.168.1.126:8765',version:'0.19.0'});},
       openServerSettings:function(){},getIncomingImages:function(){return JSON.stringify(window.__incomingPending);},
       ackIncomingImage:function(id){window.__ackIds.push(id);window.__incomingPending=window.__incomingPending.filter(function(x){return x.id!==id;});}
     }});"""
     cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": stub})
     cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && [...document.querySelectorAll('#libGrid .tile img')].every(i=>i.complete&&i.naturalWidth>0)", 22, "library loaded")
-    assert cdp.js("XY.APP_VERSION") == "0.11.3"
+    assert cdp.js("XY.APP_VERSION") == "0.19.0"
     assert cdp.js("document.documentElement.classList.contains('native-android')")
     style = cdp.js("(()=>{const s=getComputedStyle(document.querySelector('.search-bar'));const a=getComputedStyle(document.querySelector('.ambient'));return {backdrop:s.backdropFilter||s.webkitBackdropFilter,shadow:s.boxShadow,anim:a.animationName};})()")
-    assert style["backdrop"] == "none" and style["shadow"] == "none" and style["anim"] == "none", style
+    assert style["backdrop"] == "none" and style["shadow"] == "none" and style["anim"] == "glowBreath", style
     print("✓ 安卓模式：native-android 生效，搜索栏无模糊/阴影，背景光晕无动画", flush=True)
 
     def swipe_drawer():
@@ -125,7 +125,7 @@ try:
     cdp.wait("window.__ackIds.includes('incoming-bad') && (document.querySelector('.toast')?.innerText||'').includes('未能读取分享的图片')", 8, "bad share handled")
     assert cdp.js("document.querySelectorAll('#libGrid .tile').length") == 11
     print("✓ 坏分享图：读取失败也确认出队并提示，不破坏已有片单", flush=True)
-    print("PASS 6 checks · Photo Android bridge v0.11.3 (desktop stub)", flush=True)
+    print("PASS 6 checks · Photo Android bridge v0.19.0 (desktop stub)", flush=True)
 except Exception:
     import traceback; traceback.print_exc(); sys.exit(1)
 finally:

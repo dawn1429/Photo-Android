@@ -66,7 +66,7 @@ try:
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
     cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && !document.querySelector('#libGrid .tile.pending')", 30, "seed library")
-    assert cdp.js("XY.APP_VERSION") == "0.11.3", cdp.js("XY.APP_VERSION")
+    assert cdp.js("XY.APP_VERSION") == "0.19.0", cdp.js("XY.APP_VERSION")
     fmts = cdp.js("XY.Media.FORMATS.map(f=>[f.id,!!f.raw,f.exts.join('/')])")
     raw_ids = [f[0] for f in fmts if f[1]]
     assert raw_ids == ["dng", "cr2", "cr3", "nef", "arw", "orf", "raf", "rw2"], raw_ids
@@ -92,7 +92,7 @@ try:
     print(f"✓ 真实 vivo DNG：立即占位；{t_thumb} ms 生成 720×{grid_dims['h']} 缩略图；原 DNG {dng['imageBytes']}B 原样保留，缩略图 {dng['thumbBytes']}B、显示图 {dng['displayBytes']}B", flush=True)
     cdp.js("[...document.querySelectorAll('#libGrid .tile')].find(x=>x.dataset.title==='vivo真机样张').click();true")
     cdp.wait("!!document.getElementById('viewerPhoto') && !document.getElementById('viewerPhoto').hidden && viewerPhoto.complete && viewerPhoto.naturalWidth===2040 && viewerPhoto.naturalHeight===1528", 15, "vivo DNG display in viewer")
-    assert cdp.js("document.querySelector('.viewer-count').innerText") == "FRAME 010 / 010"
+    assert cdp.js("document.querySelector('.viewer-count').innerText") == "010 / 010"
     cdp.shot("v0107-01-vivo-dng-viewer.png", .25)
     print("✓ vivo DNG 抽片：内置 Bayer 显影预览 2040×1528 正常显示（不再是破图/不支持）", flush=True)
     cdp.js("window.XianyingBack();true"); cdp.wait("!!document.querySelector('#libraryView')", 5, "back to library after DNG")
@@ -113,7 +113,7 @@ try:
     cdp.wait("!!document.getElementById('viewerPhoto') && !document.getElementById('viewerPhoto').hidden && viewerPhoto.complete && viewerPhoto.naturalWidth===1200 && Math.abs(viewerPhoto.naturalHeight-800)<=1", 12, "CR2 preview in viewer")
     cdp.shot("v0107-02-raw-embedded-preview.png", .2)
     print(f"✓ 通用 RAW 内嵌 JPEG：CR2 容器提取 1200×800 相机预览 → 片单 720×480、抽片 1200×800 正常显示（CR3/NEF/ARW/ORF/RAF/RW2 共用此路径）", flush=True)
-    print("PASS 4 checks · Photo v0.11.3 RAW 支持", flush=True)
+    print("PASS 4 checks · Photo v0.19.0 RAW 支持", flush=True)
 except Exception:
     import traceback; traceback.print_exc(); sys.exit(1)
 finally:

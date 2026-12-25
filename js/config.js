@@ -39,20 +39,20 @@
     { id: 'ganref', name: 'GANREF', kind: 'live' },
   ];
 
-  /* 侧栏主页里的图源说明：直连优先、索引兜底，导入时记录作者/来源/许可。 */
+  /* 侧栏主页里的图源说明（v0.19 起安卓端全部由手机自身网络访问，无需电脑服务）：公开 API 直连优先、图片索引兜底。 */
   XY.SOURCE_NOTES = {
-    openverse: '开放许可图库 · 官方 API 直连，保留作者与 CC 许可。',
-    wikimedia: '自由许可图库 · 官方 API 直连，保留作者与许可。',
-    unsplash: '优先尝试其公开检索；受限时切换 Bing 图片索引兜底，卡片显示实际原图域名。',
-    pexels: '当前没有官方直连，按关键词经 Bing 图片索引检索公开图片；不是 Pexels 站内接口。',
-    pixabay: '当前没有官方直连，按关键词经 Bing 图片索引检索公开图片；卡片标注实际原图站点。',
-    flickr: '公开图片 Feed 优先，按标签取图；不足或失败时由 Bing 图片索引兜底。',
-    instagram: '不登录 Instagram，不直接抓取站内页面。暂用 Bing 图片索引检索公开图片，结果可能来自其他网站，不能保证是 Instagram 帖子。',
-    x: '不登录 X，不读取站内帖子或私信。暂用 Bing 图片索引检索公开图片，结果可能来自其他网站，不能保证是 X 作品。',
-    behance: '当前经 Bing 图片索引检索公开图片；结果未必是 Behance 站内作品，卡片显示实际原图域名。',
-    '500px': '当前经 Bing 图片索引检索公开图片；不绕过登录或付费墙，不保证是站内作品，卡片标注实际来源。',
-    photohito: '当前经 Bing 图片索引检索公开图片；结果未必来自 PHOTOHITO，卡片显示实际原图域名。',
-    ganref: '当前经 Bing 图片索引检索公开图片；结果未必来自 GANREF，卡片显示实际原图域名。',
+    openverse: '开放许可图库 · 手机直接访问官方 API，保留作者与 CC 许可；直连受限时由手机网络经公开图片索引兜底。',
+    wikimedia: '自由许可图库 · 手机直接访问官方 API，保留作者与许可。',
+    unsplash: '优先用手机网络直连其公开检索；受限时经公开图片索引兜底，卡片显示实际原图域名。',
+    pexels: '没有开放匿名直连；手机网络按关键词经 360 与 Bing 图片索引检索公开图片，卡片标注实际原图站点。',
+    pixabay: '没有开放匿名直连；手机网络按关键词经公开图片索引检索，卡片标注实际原图站点。',
+    flickr: '手机网络优先读取公开图片 Feed；不足或失败时由公开图片索引兜底。',
+    instagram: '不登录 Instagram，也不抓取站内页面；手机网络经 360 与 Bing 图片索引检索相关公开图片，结果可能来自其他网站，不能保证是 Instagram 帖子。',
+    x: '不登录 X，不读取站内帖子或私信；手机网络经 360 与 Bing 图片索引检索相关公开图片，结果可能来自其他网站，不能保证是 X 作品。',
+    behance: '手机网络经 360 与 Bing 图片索引检索相关公开图片；结果未必是 Behance 站内作品，卡片显示实际原图域名。',
+    '500px': '手机网络经公开图片索引检索相关公开图片；不绕过登录或付费墙，卡片标注实际来源。',
+    photohito: '手机网络经公开图片索引检索相关公开图片；结果未必来自 PHOTOHITO，卡片显示实际原图域名。',
+    ganref: '手机网络经公开图片索引检索相关公开图片；结果未必来自 GANREF，卡片显示实际原图域名。',
   };
 
   XY.onlineDefaults = {
@@ -126,7 +126,7 @@
     item.groups = Object.keys(GROUP_TAGS).filter((gid) => item.tags.some((t) => GROUP_TAGS[gid].includes(t)));
   }
 
-  XY.APP_VERSION = '0.11.3';
+  XY.APP_VERSION = '0.19.0';
   XY.DEFAULT_SETTINGS = {
     tone: 'hue', hue: 210, opacity: 62, highlight: 65, dynamic: true, hintSeen: false, hiddenRecs: [], defaultGroupId: 'g-default',
     groups: XY.DEFAULT_GROUPS.map((g) => ({ id: g.id, name: g.name })),

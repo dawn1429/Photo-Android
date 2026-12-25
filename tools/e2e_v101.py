@@ -87,7 +87,7 @@ try:
     cdp.send("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True, "screenWidth": 390, "screenHeight": 844})
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5}); cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     wait_library()
-    assert js("XY.APP_VERSION") == "0.11.3"
+    assert js("XY.APP_VERSION") == "0.19.0"
     print("✓ v0.10.4 加载完成", flush=True)
 
     # 1) 原生 IME：先制造一个 2.2 秒后触发的吐司重绘，再在定时器到点前聚焦片库搜索并组合拼音。
@@ -144,7 +144,7 @@ try:
     js("(()=>{const g=document.getElementById('libGrid');for(let i=0;i<2;i++)g.dispatchEvent(new WheelEvent('wheel',{deltaY:-120,ctrlKey:true,clientX:195,clientY:300,bubbles:true,cancelable:true}));})()")
     cdp.wait(f"document.getElementById('libGrid').dataset.cols==='{c0}'", 4, "restore columns")
 
-    # 3) v0.11.3 连续色相条：实际计算的整套背景渐变随色相连续变化。
+    # 3) v0.19.0 连续色相条：实际计算的整套背景渐变随色相连续变化。
     open_home('appearance')
     looks = {}
     for h in [0, 32, 152, 210, 280, 330]:
@@ -161,17 +161,10 @@ try:
     # 4) 推荐页：首屏「＋ 自定义图源」入口；右滑打开同一个侧栏；点抽屉分类后切回片库并保留筛选。
     click('[data-tab="discover"]', .4)
     cdp.wait("!!document.querySelector('#discoverView')", 5, "discover view")
-    first_chip = js("document.querySelector('#sourceStrip .source-chip')?.innerText||''")
-    assert "自定义图源" in first_chip, first_chip
+    # v0.19.0：推荐页只留搜索框，不再有片源条和「＋ 自定义图源」胶囊；搜索默认整合主页里开启的全部图源
+    assert js("!document.querySelector('#sourceStrip') && !document.querySelector('.source-chip') && document.querySelectorAll('.disc-search').length===1"), "推荐页应只有默认搜索"
     assert js("getComputedStyle(document.querySelector('.disc-scroll')).touchAction") == "pan-y"
-    cdp.shot("v101-05-discover-custom-chip.png", settle=.25)
-    click('.source-chip-add', .4)
-    cdp.wait("!!document.querySelector('.home-sheet')", 4, "custom entry opens sources")
-    assert js("document.querySelector('.home-tab.active')?.dataset.homeTab") == "sources"
-    assert js("!!document.querySelector('.add-custom-source-btn')")
-    click('[data-action="closeAppearance"]', .4)
-    cdp.wait("!document.querySelector('.home-sheet')", 4, "close sources")
-    cdp.wait("!!document.querySelector('#discoverView')", 4, "still discover afer cancel")
+    cdp.shot("v101-05-discover-no-source-strip.png", settle=.25)
     # 从推荐页标题区域右滑（touch pointer），应打开抽屉且仍停留在推荐页。
     drag('#discoverView .disc-head', 48, 300, 190, 6, ptype="touch", pid=91, settle=.55)
     opened = js("({drawer:!!document.querySelector('#drawer'),direct:document.querySelector('#drawer')?.parentElement?.id||'',discover:!!document.querySelector('#discoverView'),library:!!document.querySelector('#libraryView')})")

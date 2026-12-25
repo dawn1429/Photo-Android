@@ -1,0 +1,66 @@
+/* Photo v0.19.0 · 外观通透度/高光/动态高光的强可见跨度 + 去除多余字样后的推荐页排版 */
+
+/* ── 环境光斑（面光）：亮度/范围/透明度全部跟随「高光强度」，不再写死 ── */
+.phone .ambient{
+  opacity:calc(.08 + var(--hi) * .92);
+  background:
+    radial-gradient(46% 40% at 20% 20%,rgba(var(--tint),calc(.07 + var(--hi) * .60)),transparent 73%),
+    radial-gradient(38% 34% at 82% 12%,rgba(var(--glow),calc(.045 + var(--hi) * .52)),transparent 73%),
+    radial-gradient(52% 46% at 66% 88%,rgba(var(--tint),calc(.02 + var(--hi) * .38)),transparent 75%);
+  transition:opacity .32s ease,background .32s ease;
+}
+/* 安卓轻量模式：不再把动态高光一刀切停掉。静态时面光强度仍跟随滑杆，开启后光斑缓慢呼吸+漂移。 */
+html.native-android .phone .ambient{
+  opacity:calc(.08 + var(--hi) * .92);
+  transition:opacity .32s ease,background .32s ease;
+  will-change:opacity,transform;
+}
+.phone[data-glow="on"] .ambient,
+html.native-android .phone[data-glow="on"] .ambient{
+  animation:glowBreath 4.6s ease-in-out infinite alternate !important;
+}
+@keyframes glowBreath{
+  from{transform:translate3d(-4%,-3%,0) scale(.88);opacity:calc(.06 + var(--hi) * .20)}
+  to{transform:translate3d(4%,3%,0) scale(1.2);opacity:calc(.42 + var(--hi) * .58)}
+}
+@media (prefers-reduced-motion:reduce){
+  .phone[data-glow="on"] .ambient,html.native-android .phone[data-glow="on"] .ambient{animation:none!important;opacity:calc(.08 + var(--hi) * .92)!important;transform:none!important}
+}
+
+/* 安卓轻量模式同样把「高光强度」放大到肉眼立即可辨的玻璃边界/液面反光（不依赖被禁用的 box-shadow） */
+html.native-android .phone .search-bar,
+html.native-android .phone .dock,
+html.native-android .phone .round-btn,
+html.native-android .phone .home-dot,
+html.native-android .phone .rec-card,
+html.native-android .phone .tile{
+  border-color:rgba(var(--tint),calc(.08 + var(--hi) * .72));
+}
+html.native-android .phone .dock{
+  background:linear-gradient(155deg,rgba(var(--tint),calc(var(--a1) * .85 + var(--hi) * .30)) 0%,rgba(var(--tint),calc(var(--a2) * .88 + var(--hi) * .22)) 52%,rgba(var(--tint),calc(var(--a3) * .88 + var(--hi) * .12)) 100%);
+}
+html.native-android .phone .dock-pill{
+  background:linear-gradient(145deg,rgba(255,255,255,calc(.10 + var(--hi) * .44)),rgba(var(--tint),calc(.05 + var(--hi) * .26)));
+  border-color:rgba(255,255,255,calc(.18 + var(--hi) * .52));
+}
+html.native-android .phone .search-bar{
+  background:linear-gradient(150deg,rgba(var(--tint),calc(var(--a1) * .62 + var(--hi) * .30)),rgba(var(--tint),calc(var(--a2) * .80 + var(--hi) * .06)));
+}
+html.native-android .phone .solid-btn,
+html.native-android .phone .save-btn{
+  filter:brightness(calc(.75 + var(--hi) * .29))!important;
+}
+html.native-android .phone .save-btn .ic,html.native-android .phone .solid-btn .ic{opacity:calc(.66 + var(--hi) * .34)}
+/* 高光为 0 时整体略收暗，100 时亮部更通透；通透度在无模糊设备上通过奶白度明显体现 */
+html.native-android .phone .glass,
+html.native-android .phone .notice{background:linear-gradient(150deg,rgba(var(--tint),var(--a1)) 0%,rgba(var(--tint),var(--a2)) 46%,rgba(var(--tint),var(--a3)) 100%)}
+
+/* ── 删去「PHOTO · DISCOVER」与说明句后：推荐大标题上移并与刷新按钮垂直居中 ── */
+.disc-head{align-items:center;margin:0 2px 14px}
+.disc-head h1{font-size:36px;line-height:1.06;font-weight:740;letter-spacing:.015em}
+@media(max-height:760px){.disc-head h1{font-size:32px}}
+
+/* ── 删去外观页两段说明后：色相/通透度/高光控件之间保留舒展的间距 ── */
+.appearance-sheet .hue-picker{margin-top:8px}
+.appearance-sheet .toggle-row{margin-top:16px}
+.appearance-sheet>.solid-btn{margin-top:20px}

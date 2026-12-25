@@ -85,7 +85,7 @@ try:
     cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": stub})
     cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && [...document.querySelectorAll('#libGrid .tile img')].every(i=>i.complete&&i.naturalWidth>0)", 30, "seed library")
-    assert cdp.js("XY.APP_VERSION") == "0.11.3"
+    assert cdp.js("XY.APP_VERSION") == "0.19.0"
     def click_tile(title):
         ok = cdp.js("[...document.querySelectorAll('#libGrid .tile')].find(e=>e.dataset.title===%s)?.click() ?? false; true" % json.dumps(title, ensure_ascii=False))
         time.sleep(.16)
@@ -126,7 +126,8 @@ try:
     cdp.wait("!!document.querySelector('#discoverView')", 4, "discover view")
     cdp.wait("!document.querySelector('.round-btn.spinning')", 40, "initial discover settle")
     cdp.js("document.querySelector('[data-action=recRefresh]').click();true")
-    cdp.wait("document.querySelectorAll('.rec-card').length===8 && document.querySelector('.rec-card')?.dataset.title==='邻图 0'", 8, "mock discover results")
+    # 首次无关键词打开推荐即完成检索（8 张）；刷新时返回同一批，按设计轮换首尾避免看起来没变化，故首卡为「邻图 1」。
+    cdp.wait("document.querySelectorAll('.rec-card').length===8 && document.querySelector('.rec-card')?.dataset.title==='邻图 1'", 8, "mock discover results")
     ids = cdp.js("[...document.querySelectorAll('.rec-card')].map(e=>e.dataset.open)")
     cdp.js("document.querySelectorAll('.rec-card')[4].click();true")
     cdp.wait("window.__preloadCalls.length>=5", 8, "neighbor preload calls")
@@ -145,11 +146,11 @@ try:
     cdp.wait("!document.querySelector('.viewer-docked')", 3, "info dock closed after animation")
     # 小距离 42px 横向滑动应立即切到下一张（旧阈值 110px）
     cdp.js("""(()=>{const e=document.querySelector('#viewerStage');const mk=(t,x,y,b)=>new PointerEvent(t,{bubbles:true,cancelable:true,pointerId:15,pointerType:'touch',isPrimary:true,button:0,buttons:b,clientX:x,clientY:y});e.dispatchEvent(mk('pointerdown',290,420,1));e.dispatchEvent(mk('pointermove',266,421,1));e.dispatchEvent(mk('pointermove',248,422,1));e.dispatchEvent(mk('pointerup',248,422,0));return true})()""")
-    cdp.wait("document.querySelector('.viewer-count').innerText==='FRAME 006 / 008'", 3, "42px swipe triggers next")
+    cdp.wait("document.querySelector('.viewer-count').innerText==='006 / 008'", 3, "42px swipe triggers next")
     cdp.wait("viewerPhoto.getAttribute('src').startsWith('blob:') && viewerPhoto.complete && viewerPhoto.naturalWidth===320", 4, "preloaded next shown immediately")
     # 快速轻扫仅 22px 也触发
     cdp.js("""(()=>{const e=document.querySelector('#viewerStage');const mk=(t,x,y,b)=>new PointerEvent(t,{bubbles:true,cancelable:true,pointerId:16,pointerType:'touch',isPrimary:true,button:0,buttons:b,clientX:x,clientY:y});e.dispatchEvent(mk('pointerdown',290,420,1));e.dispatchEvent(mk('pointermove',282,420,1));e.dispatchEvent(mk('pointermove',268,421,1));e.dispatchEvent(mk('pointerup',268,421,0));return true})()""")
-    cdp.wait("document.querySelector('.viewer-count').innerText==='FRAME 007 / 008'", 3, "fast 22px flick triggers next")
+    cdp.wait("document.querySelector('.viewer-count').innerText==='007 / 008'", 3, "fast 22px flick triggers next")
     cdp.shot("v0105-01-rec-preloaded-viewer.png", .15)
     cdp.js("document.querySelector('[data-action=viewerBack]').click();true")
     cdp.wait("!!document.querySelector('#discoverView')", 5, "left viewer")
@@ -253,7 +254,7 @@ try:
     supported = cdp.js("['a.jpg','b.jpeg','c.png','d.webp','e.gif','f.bmp','a.dng','b.cr2','c.cr3','d.nef','e.arw','f.orf','g.raf','h.rw2'].map(n=>XY.Media.isSupportedFile({name:n,type:''}))")
     rejected = cdp.js("['a.svg','b.heic','c.tiff','d.avif'].map(n=>XY.Media.isSupportedFile({name:n,type:''}))")
     assert all(supported) and not any(rejected), (supported, rejected)
-    print("PASS 7 checks · Photo v0.11.3 综合验收", flush=True)
+    print("PASS 7 checks · Photo v0.19.0 综合验收", flush=True)
 except Exception:
     import traceback; traceback.print_exc(); sys.exit(1)
 finally:

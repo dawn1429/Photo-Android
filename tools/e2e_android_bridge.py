@@ -61,19 +61,19 @@ try:
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
     # 在页面脚本运行前注入桥，模拟 MainActivity.addJavascriptInterface。
     stub = """Object.defineProperty(window, 'XianyingAndroid', {configurable:true, value:{
-      getServerInfo:function(){return JSON.stringify({apiBase:'http://192.168.1.126:8765',defaultBase:'http://192.168.1.126:8765',version:'0.11.3'});},
+      getServerInfo:function(){return JSON.stringify({apiBase:'http://192.168.1.126:8765',defaultBase:'http://192.168.1.126:8765',version:'0.19.0'});},
       openServerSettings:function(){window.__nativeSettingsRequested=(window.__nativeSettingsRequested||0)+1;}
     }});"""
     cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": stub})
     cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && [...document.querySelectorAll('#libGrid .tile img')].every(i=>i.complete&&i.naturalWidth>0)", 22, "library loaded")
-    assert cdp.js("XY.APP_VERSION") == "0.11.3"
+    assert cdp.js("XY.APP_VERSION") == "0.19.0"
     assert cdp.js("document.title") == "Photo · 摄影看图", cdp.js("document.title")
     assert cdp.js("document.querySelector('meta[name=description]').content.startsWith('Photo · ')" )
     # 原生模式必须启用轻量渲染：去掉大面积 backdrop-filter、持续光晕动画与模糊阴影。
     assert cdp.js("document.documentElement.classList.contains('native-android')")
     native_style = cdp.js("(()=>{const s=getComputedStyle(document.querySelector('.search-bar'));const a=getComputedStyle(document.querySelector('.ambient'));return {backdrop:s.backdropFilter||s.webkitBackdropFilter,shadow:s.boxShadow,ambientAnim:a.animationName,ambientFilter:a.filter};})()")
-    assert native_style["backdrop"] == "none" and native_style["shadow"] == "none" and native_style["ambientAnim"] == "none" and native_style["ambientFilter"] == "none", native_style
+    assert native_style["backdrop"] == "none" and native_style["shadow"] == "none" and native_style["ambientAnim"] == "glowBreath" and native_style["ambientFilter"] == "none", native_style
     assert not cdp.js("!!document.querySelector('.native-server-card')"), "网页普通模式不应显示安卓专属卡"
     # 模拟从片单右滑呼出侧栏，进入小房子 → 图源。
     cdp.js("""(()=>{const e=document.querySelector('#libGrid');const mk=(t,x,y,b)=>new PointerEvent(t,{bubbles:true,cancelable:true,pointerId:7,pointerType:'touch',isPrimary:true,button:0,buttons:b,clientX:x,clientY:y});
@@ -85,15 +85,12 @@ try:
     cdp.js("document.querySelector('.home-dot').click()")
     cdp.wait("!!document.querySelector('.home-sheet')", 4, "appearance sheet")
     cdp.js("document.querySelector('[data-home-tab=\"sources\"]').click()")
-    cdp.wait("!!document.querySelector('.native-server-card')", 4, "native server card")
-    assert cdp.js("document.querySelector('.native-server-url').innerText") == "http://192.168.1.126:8765"
-    assert "同一个 Wi‑Fi" in cdp.js("document.querySelector('.native-server-card p').innerText")
-    cdp.js("document.querySelector('.native-server-card').scrollIntoView({block:'center'})")
-    cdp.shot("android-bridge-server-card.png")
-    cdp.js("document.querySelector('[data-action=\"nativeServer\"]').click()")
-    assert cdp.js("window.__nativeSettingsRequested") == 1
+    cdp.wait("!!document.querySelector('.source-setting-list')", 4, "source settings list")
+    no_pc = cdp.js("(()=>{const s=document.querySelector('.home-sheet').innerText;return {card:!!document.querySelector('.native-server-card'),btn:!!document.querySelector('[data-action=\"nativeServer\"]'),hasTitle:s.includes('安卓版 · 推荐服务'),hasEdit:s.includes('修改电脑地址'),hasServer:s.includes('server.py'),hasPc:s.includes('电脑地址'),requested:window.__nativeSettingsRequested||0}})()")
+    assert not no_pc["card"] and not no_pc["btn"] and not no_pc["hasTitle"] and not no_pc["hasEdit"] and not no_pc["hasServer"] and not no_pc["hasPc"] and no_pc["requested"] == 0, no_pc
+    cdp.shot("android-bridge-no-server-card.png")
     assert cdp.js("!!document.querySelector('.home-sheet')")
-    print("PASS 安卓桥接（桌面模拟）：仅原生模式显示推荐服务卡；地址来自桥；按钮触发原生设置入口", flush=True)
+    print("PASS 安卓独立检索界面：即使旧壳桥仍暴露 getServerInfo/openServerSettings，图源页已彻底移除推荐服务卡、电脑地址与修改入口", flush=True)
 finally:
     try:
         if cdp: cdp.send("Browser.close")

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Photo v0.11.3 验收：本地导入副本在原图被删后仍可重新保存（native-android + 模拟 MediaStore 真实增删）。
+"""Photo v0.19.0 验收：本地导入副本在原图被删后仍可重新保存（native-android + 模拟 MediaStore 真实增删）。
 场景：
 1) 导入相册已有本地 JPG（模拟 MediaStore 同样文件名+大小）→多选“保存到本地”置灰；
 2) 从模拟本地相册删除原图 → 重新多选，探测到不存在后按钮启用；保存写回原始字节；保存后按钮再次置灰并持久化 galleryBackup；
@@ -56,7 +56,7 @@ STUB = """(()=>{
   window.__removeMockGallery=function(name){window.__gallery=window.__gallery.filter(x=>x.name!==name);window.__persistGallery();};
   window.__galleryNames=function(){return window.__gallery.map(x=>x.name+'|'+x.size);};
   Object.defineProperty(window,'XianyingAndroid',{configurable:true,value:{
-    getServerInfo:function(){return JSON.stringify({apiBase:'http://127.0.0.1:8765',defaultBase:'http://127.0.0.1:8765',version:'0.11.3'});},
+    getServerInfo:function(){return JSON.stringify({apiBase:'http://127.0.0.1:8765',defaultBase:'http://127.0.0.1:8765',version:'0.19.0'});},
     openServerSettings:function(){},getIncomingImages:function(){return '[]';},ackIncomingImage:function(){},
     getGalleryImageStatus:function(name,size){name=String(name||'');size=Number(size)||0;const exists=window.__gallery.some(x=>x.name===name&&(size<=0||x.size===size));return JSON.stringify({ok:true,exists:exists,count:exists?1:0});},
     saveImageToGallery:function(name,mime,b64){const bytes=atob(String(b64||''));window.__savedGallery.push({name:name,mime:mime,len:String(b64||'').length,size:bytes.length,head:String(b64||'').slice(0,12)});window.__gallery.push({name:name,size:bytes.length});window.__persistGallery();return JSON.stringify({ok:true,name:name,bucket:'Pictures/Photo',uri:'content://mock/photo/'+window.__savedGallery.length});}
@@ -99,7 +99,7 @@ try:
     cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     cdp.wait(TILE, 30, "seed library")
     cdp.js("localStorage.removeItem('__mockGalleryV0112');window.__gallery=[];true")
-    assert cdp.js("XY.APP_VERSION") == "0.11.3", cdp.js("XY.APP_VERSION")
+    assert cdp.js("XY.APP_VERSION") == "0.19.0", cdp.js("XY.APP_VERSION")
 
     # 生成一张真实本地 JPEG，模拟它当前在系统相册中（同名同字节数），再通过 file input 导入 Photo。
     info = cdp.js("""new Promise((resolve,reject)=>{const c=document.createElement('canvas');c.width=720;c.height=480;const x=c.getContext('2d');const g=x.createLinearGradient(0,0,720,480);g.addColorStop(0,'#1b6b8f');g.addColorStop(.55,'#edb56b');g.addColorStop(1,'#6d305a');x.fillStyle=g;x.fillRect(0,0,720,480);x.fillStyle='rgba(255,255,255,.92)';x.font='bold 72px sans-serif';x.fillText('RESTORE',210,270);c.toBlob(blob=>{if(!blob){reject(new Error('no blob'));return}window.__mockPhotoBytes=blob;window.__localRestoreFile=new File([blob],'相册恢复测试.jpg',{type:'image/jpeg'});window.__addMockGallery('相册恢复测试.jpg',blob.size);resolve({size:blob.size,type:blob.type,name:window.__localRestoreFile.name});},'image/jpeg',.9)})""")
@@ -177,7 +177,7 @@ try:
     longpress_tile(cdp, 112)
     cdp.wait("(()=>{const b=document.querySelector('[data-action=batchSaveLocal]');return b&&!b.disabled})()", 5, "unknown gallery status enables save")
     print("✓ 重载后：galleryBackup 仍保留并匹配模拟相册最新副本，按钮正确置灰；旧壳无法查询相册时不会误报已有，按钮可点以尝试保存", flush=True)
-    print("PASS 5 checks · Photo v0.11.3 本地副本找回相册保存", flush=True)
+    print("PASS 5 checks · Photo v0.19.0 本地副本找回相册保存", flush=True)
 except Exception:
     import traceback; traceback.print_exc(); sys.exit(1)
 finally:

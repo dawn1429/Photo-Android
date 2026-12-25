@@ -11,7 +11,7 @@ html.native-android .phone *::after{
   text-shadow:none!important;
 }
 html.native-android .phone *{filter:none!important}
-html.native-android .phone .ambient{opacity:.72;transform:none!important;animation:none!important;transition:none!important}
+html.native-android .phone .ambient{opacity:calc(.14 + var(--hi, .65) * .86);transform:none;transition:opacity .32s ease}
 html.native-android .phone .viewer-bg{display:none!important}
 html.native-android .phone .skeleton{animation:none!important;background:rgba(var(--tint),.09)}
 /* 安卓轻量模式也保留轻量 GPU 动效：卡片按压回弹、缩略图淡入；仅去掉装饰性大范围过渡。 */

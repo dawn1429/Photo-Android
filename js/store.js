@@ -1,4 +1,4 @@
-/* Photo v0.11.3 · 本机持久化。新图片以 Blob（原图 + 缩略图 + 2560px 显示图）存入 IndexedDB，旧 dataURL 记录原样兼容；
+/* Photo v0.19.0 · 本机持久化。新图片以 Blob（原图 + 缩略图 + 2560px 显示图）存入 IndexedDB，旧 dataURL 记录原样兼容；
    设置/分组/图源偏好写入 localStorage。 */
 (function () {
   'use strict';

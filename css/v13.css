@@ -1,0 +1,43 @@
+/* Photo v0.13.0 · 四界面底栏（果冻滑块指示器）、调色主界面与全局动效细节
+   底栏：片库 / 抽片 / 推荐 / 调色 四个等高图标；选中态是胶囊里的一枚液态玻璃滑块，
+   切换界面时滑块从旧图标「滑」到新图标（中段拉长、末段轻压再回弹），不再整条底栏重播入场或图标各自弹跳。 */
+
+/* ───────── 底栏：四等宽图标 + 滑动指示器 ───────── */
+.dock{--dock-btn-w:53px;--dock-btn-h:48px;--dock-btn-r:24px;--dock-gap:5px;--dock-pad-x:6px;--dock-pad-y:5px;
+  gap:var(--dock-gap);padding:var(--dock-pad-y) var(--dock-pad-x);animation:none!important}
+.dock-pill{position:absolute;z-index:0;left:var(--dock-pad-x);top:var(--dock-pad-y);width:var(--dock-btn-w);height:var(--dock-btn-h);border-radius:var(--dock-btn-r);
+  pointer-events:none;will-change:transform;transform-origin:50% 50%;
+  background:linear-gradient(145deg,rgba(255,255,255,.30),rgba(var(--tint),.16));border:1px solid rgba(255,255,255,.42);
+  box-shadow:0 6px 16px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.75),0 0 18px rgba(var(--glow),.18)}
+.dock-pill::after{content:"";position:absolute;left:50%;bottom:3px;width:3px;height:3px;margin-left:-1.5px;border-radius:50%;background:#f2f9fd;box-shadow:0 0 7px #fff}
+.dock .dock-btn{position:relative;z-index:1;width:var(--dock-btn-w);height:var(--dock-btn-h);border-radius:var(--dock-btn-r);display:grid;place-items:center;
+  color:rgba(228,241,250,.64);background:none!important;border:0!important;box-shadow:none!important;
+  transition:color .34s ease,transform .18s ease!important}
+.dock .dock-btn .ic{width:23px;height:23px;transition:transform .32s cubic-bezier(.3,1.08,.42,1)!important}
+.dock .dock-btn.active{color:#f8fbfd;width:var(--dock-btn-w)}
+.dock .dock-btn.active::after{display:none}
+.dock .dock-btn.active .ic{animation:none!important}
+.dock .dock-btn:active{transform:scale(.9)!important}
+.dock .dock-btn:active .ic{transform:scale(.9)!important}
+/* 切换界面时不再让整条底栏重新入场（v105 的底部弹入动画关闭），只留下滑块的滑动 */
+.view.view-enter ~ .dock{animation:none!important}
+
+/* 横屏手机（矮视口）：沿用更紧凑的底栏尺寸，变量同步缩小 */
+@media (orientation:landscape) and (max-height:520px){
+  .dock{--dock-btn-w:48px;--dock-btn-h:40px;--dock-btn-r:20px;--dock-gap:4px;--dock-pad-y:4px;bottom:max(7px,env(safe-area-inset-bottom))}
+  .dock .dock-btn .ic{width:22px;height:22px}
+}
+
+/* ───────── 调色主界面占位视图（真正内容在 #tingeLayer 的 Shadow DOM 里） ───────── */
+.view.tinge-view{pointer-events:none;background:transparent}
+.view.tinge-view.view-enter{animation:none!important}
+
+/* 推荐页：移除片源条后，搜索框与结果间距更舒展 */
+.disc-search{margin-bottom:16px}
+
+/* 按钮可按压反馈的统一缓动（细节微调：按下稍快、松开带回弹） */
+.round-btn,.viewer-corner,.soft-btn,.solid-btn,.mini-pill,.source-chip,.adj-val{transition-timing-function:cubic-bezier(.2,.9,.3,1.2)}
+
+@media (prefers-reduced-motion:reduce){
+  .dock-pill{transition:none!important}
+}

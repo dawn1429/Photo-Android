@@ -1,4 +1,4 @@
-/* Photo v0.10.6 · 四色液态玻璃 / 自定义图源 / 原位搜索与缩放 / 推荐图自动导入 / 安卓性能模式、邻图预加载、丝滑弹层、不支持格式降级与分享拖放（原生 JS） */
+/* Photo v0.19.0 · 四界面（片库 / 抽片 / 推荐 / 调色）液态玻璃 / 自定义图源 / 原位搜索与缩放 / 推荐图自动导入 / 安卓性能模式、邻图预加载、丝滑弹层、不支持格式降级与分享拖放（原生 JS） */
 (function () {
   'use strict';
   const XY = window.XY;
@@ -37,6 +37,7 @@
     download: '<path d="M12 3.5V15M7 10.5l5 5 5-5M4.5 19.5h15"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.4v.4"/>',
     'chevron-right': '<path d="m9 5.5 6.5 6.5L9 18.5"/>',
+    palette: '<path d="M12 3.2a8.8 8.8 0 1 0 0 17.6c1.4 0 2-.9 2-1.9 0-.5-.2-.9-.5-1.3-.3-.4-.5-.8-.5-1.2 0-1 .8-1.8 1.9-1.8h1.5a4.4 4.4 0 0 0 4.4-4.4c0-4.1-3.9-7-8.8-7z"/><circle cx="7.6" cy="11.6" r="1.2" fill="currentColor" stroke="none"/><circle cx="10.4" cy="7.6" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.2" cy="8" r="1.2" fill="currentColor" stroke="none"/>',
   };
   const icon = (name) => '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || '') + '</svg>';
 
@@ -45,7 +46,7 @@
     ui: {
       tab: 'library', returnTab: 'library', filter: 'all', libQuery: '', zoom: 3,
       drawer: false, appearanceDraft: null, customSourceDraft: null, homeTab: 'appearance', modal: null, classify: null, groupDialog: null, toast: null, undo: null,
-      discover: { source: 'openverse', query: '', results: [], loading: false, error: '', message: '', via: '', turn: 0, page: 1 },
+      discover: { query: '', results: [], loading: false, loaded: false, error: '', message: '', via: '', turn: 0, page: 1, used: [], failed: [] },
       viewer: { queue: [], index: 0, source: null, sheet: null, noteEditing: false, noteDraft: '', rotation: 0 },
       select: { active: false, source: null, ids: [] }, batch: null,
     },
@@ -172,119 +173,154 @@
     $app.style.setProperty('--bgB', tone.bgB);
     $app.style.setProperty('--panel', 'rgb(' + tone.panel + ')');
     $app.style.setProperty('--panel-deep', 'rgb(' + tone.panelDeep + ')');
+    $app.style.setProperty('--panel-rgb', tone.panel);
+    $app.style.setProperty('--panel-deep-rgb', tone.panelDeep);
     $app.style.setProperty('--accent', tone.accent);
     $app.style.setProperty('--accent-ink', tone.accentInk);
-    $app.style.setProperty('--a1', (.035 + dense * .38).toFixed(3));
-    $app.style.setProperty('--a2', (.012 + dense * .235).toFixed(3));
-    $app.style.setProperty('--a3', (.005 + dense * .13).toFixed(3));
-    $app.style.setProperty('--line', (.08 + dense * .40 + h * .14).toFixed(3));
-    $app.style.setProperty('--blur', (2 + dense * 44).toFixed(1) + 'px');
+    // 通透度：15% 近乎乳白厚磨砂 ↔ 100% 清澈薄片。安卓轻量模式无背景模糊，主要靠玻璃奶白不透明度拉开巨大跨度。
+    $app.style.setProperty('--a1', (.018 + dense * .78).toFixed(3));
+    $app.style.setProperty('--a2', (.006 + dense * .50).toFixed(3));
+    $app.style.setProperty('--a3', (.002 + dense * .30).toFixed(3));
+    $app.style.setProperty('--line', (.08 + dense * .62 + h * .24).toFixed(3));
+    $app.style.setProperty('--blur', (.5 + dense * 52).toFixed(1) + 'px');
     $app.style.setProperty('--hi', h.toFixed(2));
-    $app.style.setProperty('--bg1', (.018 + h * .43).toFixed(3));
-    $app.style.setProperty('--bg2', (.008 + h * .27).toFixed(3));
-    $app.style.setProperty('--bg3', (.004 + h * .18).toFixed(3));
-    $app.style.setProperty('--aura', (.10 + h * .9).toFixed(2));
+    // 高光强度：0% 沉静近乎无面光 ↔ 100% 大面积强银辉/液面高光；--aura 驱动环境光斑可见度
+    $app.style.setProperty('--bg1', (.006 + h * .82).toFixed(3));
+    $app.style.setProperty('--bg2', (.003 + h * .62).toFixed(3));
+    $app.style.setProperty('--bg3', (.001 + h * .44).toFixed(3));
+    $app.style.setProperty('--aura', (.02 + h * 1.38).toFixed(2));
   }
 
-  /* 专业摄影直方图（v0.11）：768px 采样、256 级 R/G/B + Rec.709 亮度、加色叠层、端点溢出与平均曝光统计。 */
-  function drawHistogram() {
+  /* 专业摄影直方图（v0.19，Photoshop 风格）：768px 采样，R/G/B/亮度各 256 档；线性自适应纵轴 + 峰值留白，不再用幂函数把整幅曲线顶满。
+     可切换 RGB 复合 / 单通道 R / G / B / 明度 L；单通道独立缩放，便于看清各通道分布。 */
+  let histData = null;
+  let histMode = 'rgb';
+  const HIST_MODE_TITLES = { rgb: 'RGB COMPOSITE · 256 LEVELS', r: 'RED CHANNEL · 256 LEVELS', g: 'GREEN CHANNEL · 256 LEVELS', b: 'BLUE CHANNEL · 256 LEVELS', l: 'LUMA · 256 LEVELS' };
+  function sampleHistogramData(img, key) {
+    const nw = img.naturalWidth, nh = img.naturalHeight;
+    const sampleScale = Math.min(1, 768 / Math.max(1, Math.max(nw, nh)));
+    const sw = Math.max(1, Math.round(nw * sampleScale)), sh = Math.max(1, Math.round(nh * sampleScale));
+    const off = document.createElement('canvas'); off.width = sw; off.height = sh;
+    const ox = off.getContext('2d', { willReadFrequently: true });
+    ox.imageSmoothingEnabled = true; ox.imageSmoothingQuality = 'medium';
+    ox.drawImage(img, 0, 0, sw, sh);
+    const pixels = ox.getImageData(0, 0, sw, sh).data;
+    const BINS = 256;
+    const raw = [new Float32Array(BINS), new Float32Array(BINS), new Float32Array(BINS), new Float32Array(BINS)];
+    let samples = 0, sumLuma = 0, clipLow = 0, clipHigh = 0, minLuma = 255, maxLuma = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 3] < 16) continue;
+      const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+      const luma = Math.round(.2126 * r + .7152 * g + .0722 * b);
+      raw[0][r] += 1; raw[1][g] += 1; raw[2][b] += 1; raw[3][luma] += 1;
+      samples += 1; sumLuma += luma;
+      if (luma < minLuma) minLuma = luma; if (luma > maxLuma) maxLuma = luma;
+      if (luma <= 2) clipLow += 1;
+      if (r >= 253 || g >= 253 || b >= 253) clipHigh += 1;
+    }
+    if (!samples) throw new Error('empty');
+    // 1-2-1 轻微平滑仅作用于中间 1..254，保留纯黑/纯白端点尖峰用于裁切判断。
+    const channels = raw.map((arr) => {
+      const out = new Float32Array(BINS); out[0] = arr[0]; out[BINS - 1] = arr[BINS - 1];
+      for (let i = 1; i < BINS - 1; i++) out[i] = (arr[i - 1] + arr[i] * 2 + arr[i + 1]) / 4;
+      return out;
+    });
+    return { key: key, bins: BINS, channels: channels, samples: samples,
+      stats: { meanPct: sumLuma / samples / 255 * 100, lowPct: clipLow / samples * 100, highPct: clipHigh / samples * 100, levels: maxLuma - minLuma } };
+  }
+  // PS 式纵轴：曲线高度与像素数量成线性关系，只把最高的约 2.5% 频档柔和截顶留白，绝大多数层次都能在纵向上展开。
+  function histogramAxisScale(series) {
+    const vals = [];
+    for (const arr of series) for (let i = 0; i < arr.length; i++) if (arr[i] > 0) vals.push(arr[i]);
+    if (!vals.length) return { displayMax: 1, topShare: 0 };
+    vals.sort((a, b) => a - b);
+    const displayMax = Math.max(1, vals[Math.min(vals.length - 1, Math.floor((vals.length - 1) * .975))]);
+    let top = 0, total = 0;
+    for (const arr of series) for (let i = 0; i < arr.length; i++) { total++; if (arr[i] / displayMax >= .98) top++; }
+    return { displayMax: displayMax, topShare: top / Math.max(1, total) * 100 };
+  }
+  function renderHistogramPlot() {
+    const canvas = document.getElementById('viewerHistogram');
+    if (!canvas || !histData) return;
+    const ctx = canvas.getContext('2d'), w = canvas.width || 1360, h = canvas.height || 560, BINS = histData.bins;
+    const ch = histData.channels, st = histData.stats;
+    const mode = HIST_MODE_TITLES[histMode] ? histMode : 'rgb'; histMode = mode;
+    ctx.clearRect(0, 0, w, h); ctx.save();
+    const L = 14, R = w - 14, T = 12, B = h - 12, pw = R - L, ph = B - T;
+    // 暗/中/亮影调底；单通道模式叠加对应色的极淡色域，便于一眼识别当前通道。
+    const bg = ctx.createLinearGradient(L, 0, R, 0);
+    bg.addColorStop(0, 'rgba(0,0,0,.26)'); bg.addColorStop(.5, 'rgba(128,128,128,.022)'); bg.addColorStop(1, 'rgba(255,255,255,.065)');
+    ctx.fillStyle = bg; ctx.fillRect(L, T, pw, ph);
+    if (mode !== 'rgb') {
+      const tint = { r: 'rgba(255,72,105,.065)', g: 'rgba(40,224,142,.055)', b: 'rgba(68,154,255,.07)', l: 'rgba(220,235,248,.055)' }[mode];
+      ctx.fillStyle = tint; ctx.fillRect(L, T, pw, ph);
+    }
+    // 四分位竖网格 + 四等分水平参考线（纵轴用满整个高度）。
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(207,229,246,.10)';
+    for (let i = 1; i < 4; i++) { const x = Math.round(L + pw * i / 4) + .5; ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, B); ctx.stroke(); }
+    for (let i = 1; i < 4; i++) { const y = Math.round(T + ph * i / 4) + .5; ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(207,229,246,.17)'; ctx.beginPath(); ctx.moveTo(L + pw * .5, T); ctx.lineTo(L + pw * .5, B); ctx.stroke();
+    ctx.strokeStyle = 'rgba(207,229,246,.20)'; ctx.beginPath(); ctx.moveTo(L, B + .5); ctx.lineTo(R, B + .5); ctx.stroke();
+    let series, displayMax, topShare;
+    if (mode === 'rgb') {
+      series = [ch[0], ch[1], ch[2]];
+      const sc = histogramAxisScale(series); displayMax = sc.displayMax; topShare = sc.topShare;
+      const point = (arr, i) => [L + (i / (BINS - 1)) * pw, B - Math.min(1, arr[i] / displayMax) * ph];
+      const curve = (arr, style, width, fillStyle) => {
+        ctx.beginPath();
+        for (let i = 0; i < BINS; i++) { const p = point(arr, i); if (i === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]); }
+        if (fillStyle) { ctx.save(); ctx.lineTo(R, B); ctx.lineTo(L, B); ctx.closePath(); ctx.fillStyle = fillStyle; ctx.fill(); ctx.restore(); }
+        if (style) { ctx.beginPath(); for (let i = 0; i < BINS; i++) { const p = point(arr, i); if (i === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]); } ctx.strokeStyle = style; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke(); }
+      };
+      // Photoshop RGB 复合：亮度灰阶轮廓铺底，R/G/B 彩色色域叠加；线性缩放各颜色使用同一纵轴，保留通道相对强度。
+      curve(ch[3], 'rgba(235,244,252,.46)', 2.0, 'rgba(214,232,246,.085)');
+      curve(ch[0], '#ff607a', 3.1, 'rgba(255,78,108,.16)');
+      curve(ch[1], '#35e196', 3.1, 'rgba(48,222,143,.135)');
+      curve(ch[2], '#55abff', 3.1, 'rgba(70,160,255,.16)');
+    } else {
+      const idx = { r: 0, g: 1, b: 2, l: 3 }[mode]; const arr = ch[idx];
+      const sc = histogramAxisScale([arr]); displayMax = sc.displayMax; topShare = sc.topShare;
+      const cfg = { r: { stroke: '#ff637e', top: 'rgba(255,82,112,.68)', bot: 'rgba(255,82,112,.07)' }, g: { stroke: '#38e39b', top: 'rgba(52,224,148,.60)', bot: 'rgba(52,224,148,.06)' }, b: { stroke: '#5aadff', top: 'rgba(75,164,255,.66)', bot: 'rgba(75,164,255,.07)' }, l: { stroke: '#eff6fd', top: 'rgba(232,242,252,.58)', bot: 'rgba(232,242,252,.07)' } }[mode];
+      const pt = (i) => [L + (i / (BINS - 1)) * pw, B - Math.min(1, arr[i] / displayMax) * ph];
+      ctx.beginPath(); ctx.moveTo(L, B); for (let i = 0; i < BINS; i++) { const p = pt(i); ctx.lineTo(p[0], p[1]); } ctx.lineTo(R, B); ctx.closePath();
+      const grad = ctx.createLinearGradient(0, T, 0, B); grad.addColorStop(0, cfg.top); grad.addColorStop(1, cfg.bot); ctx.fillStyle = grad; ctx.fill();
+      ctx.beginPath(); for (let i = 0; i < BINS; i++) { const p = pt(i); if (i === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]); }
+      ctx.strokeStyle = cfg.stroke; ctx.lineWidth = 3.4; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
+    }
+    ctx.restore();
+    // 更新读写文字、选中状态与可测试数据。
+    const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+    const fmtPct = (v) => v <= 0 ? '0.0%' : (v < .05 ? '<0.1%' : v.toFixed(1) + '%');
+    const lowText = fmtPct(st.lowPct), highText = fmtPct(st.highPct);
+    setText('histMean', st.meanPct.toFixed(1) + '%'); setText('histShadowStat', lowText); setText('histHighlightStat', highText);
+    setText('histShadowPct', lowText); setText('histHighlightPct', highText);
+    const sub = document.querySelector('.hist-card .hist-title small'); if (sub) sub.textContent = HIST_MODE_TITLES[mode];
+    document.querySelectorAll('.hist-tab[data-hist-channel]').forEach((tab) => { const on = tab.dataset.histChannel === mode; tab.classList.toggle('active', on); tab.setAttribute('aria-selected', on ? 'true' : 'false'); });
+    const shadowBadge = document.getElementById('histShadowClip'), highlightBadge = document.getElementById('histHighlightClip');
+    if (shadowBadge) { shadowBadge.classList.toggle('warn', st.lowPct >= .05 && st.lowPct < 1); shadowBadge.classList.toggle('alert', st.lowPct >= 1); }
+    if (highlightBadge) { highlightBadge.classList.toggle('warn', st.highPct >= .05 && st.highPct < 1); highlightBadge.classList.toggle('alert', st.highPct >= 1); }
+    canvas.dataset.drawn = '1'; canvas.dataset.bins = String(BINS); canvas.dataset.samples = String(histData.samples);
+    canvas.dataset.mean = st.meanPct.toFixed(2); canvas.dataset.clipLow = st.lowPct.toFixed(3); canvas.dataset.clipHigh = st.highPct.toFixed(3); canvas.dataset.levels = String(st.levels);
+    canvas.dataset.mode = mode; canvas.dataset.displayMax = displayMax.toFixed(3); canvas.dataset.topShare = topShare.toFixed(2);
+    const modeName = { rgb: 'RGB 复合', r: '红色通道', g: '绿色通道', b: '蓝色通道', l: '明度通道' }[mode];
+    canvas.setAttribute('aria-label', '256 级摄影直方图 · ' + modeName + '（纵向线性自适应，仅最高约2.5%频档截顶）。平均亮度 ' + st.meanPct.toFixed(1) + '%，暗部溢出 ' + lowText + '，高光溢出 ' + highText + '。');
+  }
+  function drawHistogram(mode) {
     const canvas = document.getElementById('viewerHistogram');
     const img = document.getElementById('viewerPhoto');
     if (!canvas || !img) return;
+    if (mode && HIST_MODE_TITLES[mode]) histMode = mode;
     if (!img.complete || !img.naturalWidth) {
-      img.addEventListener('load', () => requestAnimationFrame(drawHistogram), { once: true });
+      img.addEventListener('load', () => requestAnimationFrame(() => drawHistogram()), { once: true });
       return;
     }
-    const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
     try {
-      const nw = img.naturalWidth, nh = img.naturalHeight;
-      const sampleScale = Math.min(1, 768 / Math.max(1, Math.max(nw, nh)));
-      const sw = Math.max(1, Math.round(nw * sampleScale)), sh = Math.max(1, Math.round(nh * sampleScale));
-      const off = document.createElement('canvas'); off.width = sw; off.height = sh;
-      const ox = off.getContext('2d', { willReadFrequently: true });
-      ox.imageSmoothingEnabled = true; ox.imageSmoothingQuality = 'medium';
-      ox.drawImage(img, 0, 0, sw, sh);
-      const pixels = ox.getImageData(0, 0, sw, sh).data;
-      const BINS = 256;
-      // 0=R 1=G 2=B 3=Rec.709 编码亮度 Y'；各通道独立 256 级，不做跨通道合并。
-      const channels = [new Float32Array(BINS), new Float32Array(BINS), new Float32Array(BINS), new Float32Array(BINS)];
-      let samples = 0, sumLuma = 0, clipLow = 0, clipHigh = 0, minLuma = 255, maxLuma = 0;
-      for (let i = 0; i < pixels.length; i += 4) {
-        if (pixels[i + 3] < 16) continue;
-        const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
-        const luma = Math.round(.2126 * r + .7152 * g + .0722 * b);
-        channels[0][r] += 1; channels[1][g] += 1; channels[2][b] += 1; channels[3][luma] += 1;
-        samples += 1; sumLuma += luma;
-        if (luma < minLuma) minLuma = luma; if (luma > maxLuma) maxLuma = luma;
-        if (luma <= 2) clipLow += 1;
-        if (r >= 253 || g >= 253 || b >= 253) clipHigh += 1;
-      }
-      if (!samples) throw new Error('empty');
-      // 1-2-1 轻微平滑仅作用于中间 1..254，保留纯黑/纯白端点尖峰用于裁切判断。
-      const smooth = channels.map((arr) => {
-        const out = new Float32Array(BINS); out[0] = arr[0]; out[BINS - 1] = arr[BINS - 1];
-        for (let i = 1; i < BINS - 1; i++) out[i] = (arr[i - 1] + arr[i] * 2 + arr[i + 1]) / 4;
-        return out;
-      });
-      let peak = 1; for (const arr of smooth) for (let i = 0; i < BINS; i++) if (arr[i] > peak) peak = arr[i];
-      // 稳健归一：以中段包络的 98.5 百分位为主，避免纯色大峰把其余层次压成一条线；纯黑白图仍保留端点。
-      const envelope = []; for (const arr of smooth) for (let i = 2; i < 254; i++) if (arr[i] > 0) envelope.push(arr[i]);
-      envelope.sort((a, b) => a - b);
-      const robust = envelope.length ? envelope[Math.min(envelope.length - 1, Math.floor(envelope.length * .985))] : 0;
-      const displayMax = Math.max(1, robust, peak * .42);
-      const ctx = canvas.getContext('2d'); const w = canvas.width, h = canvas.height;
-      ctx.clearRect(0, 0, w, h); ctx.save();
-      const L = 10, R = w - 10, T = 8, B = h - 8, pw = R - L, ph = B - T;
-      // 影调底：左暗部/右高光微渐变，中灰区保持中性，不改变曲线真实值。
-      const bg = ctx.createLinearGradient(L, 0, R, 0);
-      bg.addColorStop(0, 'rgba(0,0,0,.24)'); bg.addColorStop(.5, 'rgba(128,128,128,.025)'); bg.addColorStop(1, 'rgba(255,255,255,.07)');
-      ctx.fillStyle = bg; ctx.fillRect(L, T, pw, ph);
-      // 四分位竖向网格 + 四档横向曝光网格。
-      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(207,229,246,.10)';
-      for (let i = 1; i < 4; i++) { const x = Math.round(L + pw * i / 4) + .5; ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, B); ctx.stroke(); }
-      for (let i = 1; i < 4; i++) { const y = Math.round(T + ph * i / 4) + .5; ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke(); }
-      ctx.strokeStyle = 'rgba(207,229,246,.15)'; ctx.beginPath(); ctx.moveTo(L + pw * .5, T); ctx.lineTo(L + pw * .5, B); ctx.stroke();
-      const point = (arr, i) => {
-        const norm = Math.pow(Math.min(1, arr[i] / displayMax), .58);
-        return [L + (i / (BINS - 1)) * pw, B - norm * ph];
-      };
-      const fillCurve = (arr, style) => {
-        ctx.beginPath(); ctx.moveTo(L, B);
-        for (let i = 0; i < BINS; i++) { const p = point(arr, i); ctx.lineTo(p[0], p[1]); }
-        ctx.lineTo(R, B); ctx.closePath(); ctx.fillStyle = style; ctx.fill();
-      };
-      const strokeCurve = (arr, style, width) => {
-        ctx.beginPath();
-        for (let i = 0; i < BINS; i++) { const p = point(arr, i); if (i === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]); }
-        ctx.strokeStyle = style; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
-      };
-      // 亮度灰阶轮廓铺底，其上叠加 R/G/B 透明色域；分离描边保证每个通道仍可独立辨认。
-      fillCurve(smooth[3], 'rgba(214,232,246,.09)');
-      fillCurve(smooth[0], 'rgba(255,82,111,.135)');
-      fillCurve(smooth[1], 'rgba(52,222,144,.12)');
-      fillCurve(smooth[2], 'rgba(70,163,255,.145)');
-      strokeCurve(smooth[3], 'rgba(234,244,252,.78)', 2.3);
-      const strokes = ['#ff5b76', '#37e398', '#52a9ff'];
-      for (let c = 0; c < 3; c++) strokeCurve(smooth[c], strokes[c], 3.1);
-      ctx.restore();
-      const meanPct = sumLuma / samples / 255 * 100;
-      const lowPct = clipLow / samples * 100, highPct = clipHigh / samples * 100;
-      const fmtPct = (v) => v <= 0 ? '0.0%' : (v < .05 ? '<0.1%' : v.toFixed(1) + '%');
-      const lowText = fmtPct(lowPct), highText = fmtPct(highPct);
-      setText('histMean', meanPct.toFixed(1) + '%');
-      setText('histShadowStat', lowText); setText('histHighlightStat', highText);
-      setText('histShadowPct', lowText); setText('histHighlightPct', highText);
-      const shadowBadge = document.getElementById('histShadowClip'), highlightBadge = document.getElementById('histHighlightClip');
-      if (shadowBadge) { shadowBadge.classList.toggle('warn', lowPct >= .05 && lowPct < 1); shadowBadge.classList.toggle('alert', lowPct >= 1); }
-      if (highlightBadge) { highlightBadge.classList.toggle('warn', highPct >= .05 && highPct < 1); highlightBadge.classList.toggle('alert', highPct >= 1); }
-      canvas.dataset.drawn = '1'; canvas.dataset.bins = '256'; canvas.dataset.samples = String(samples);
-      canvas.dataset.mean = meanPct.toFixed(2); canvas.dataset.clipLow = lowPct.toFixed(3); canvas.dataset.clipHigh = highPct.toFixed(3);
-      canvas.dataset.levels = String(maxLuma - minLuma);
-      canvas.setAttribute('aria-label', '256 级摄影直方图：Rec.709 亮度与红绿蓝三通道。平均亮度 ' + meanPct.toFixed(1) + '%，暗部溢出 ' + lowText + '，高光溢出 ' + highText + '。');
-      canvas.dataset.drawn = '1';
+      const key = String(img.currentSrc || img.src || '') + '|' + img.naturalWidth + 'x' + img.naturalHeight;
+      if (!histData || histData.key !== key) histData = sampleHistogramData(img, key);
+      renderHistogramPlot();
     } catch (err) {
       canvas.dataset.drawn = 'error';
-      ['histMean', 'histShadowStat', 'histHighlightStat', 'histShadowPct', 'histHighlightPct'].forEach((id) => setText(id, '--'));
+      ['histMean', 'histShadowStat', 'histHighlightStat', 'histShadowPct', 'histHighlightPct'].forEach((id) => { const el = document.getElementById(id); if (el) el.textContent = '--'; });
     }
   }
 
@@ -396,7 +432,7 @@
         '<button type="button" class="group-tool" data-group-delete="' + esc(g.id) + '" aria-label="删除分组 ' + esc(g.name) + '">' + icon('trash') + '</button></div>';
     }).join('');
     return '<div class="scrim drawer-scrim" data-action="closeDrawer"></div><aside class="drawer" id="drawer" aria-label="侧边栏">' +
-      '<div class="drawer-brand"><div class="brand-orb"><img class="brand-logo" src="icons/icon.svg?v=0.11.3" alt="Photo 标志"></div><div><h2>Photo</h2><small>PHOTO · PRISM DARKROOM</small></div></div>' +
+      '<div class="drawer-brand"><div class="brand-orb"><img class="brand-logo" src="icons/icon.svg?v=0.19.0" alt="Photo 标志"></div><div><h2>Photo</h2><small>PHOTO · PRISM DARKROOM</small></div></div>' +
       '<button type="button" class="solid-btn import-primary" data-action="import">' + icon('plus') + '导入照片</button>' +
       '<p class="drawer-privacy">' + icon('lock') + '只读取你选中的照片 · 仅保存在本机</p>' +
       '<div class="drawer-rule"></div><nav class="cat-list drawer-scroll collection-list"><div class="collection-head"><span class="drawer-label">分类与分组</span><button type="button" class="group-new-btn" data-action="groupNew">' + icon('plus') + '新建分组</button></div>' + rows +
@@ -444,23 +480,30 @@
     setTimeout(finalize, ms || 230);
   }
 
+  /* 推荐：不再选片源，默认同时检索主页「图源」里已开启的全部来源（默认全部开启），结果交错整合、按原图去重 */
+  function discoverSummary(d) {
+    const used = d.used || [], failed = d.failed || [];
+    if (!used.length) return '';
+    let s = '已同时检索 ' + used.length + ' 个图源：' + used.join('、');
+    if (failed.length) s += '；另有 ' + failed.length + ' 个本次没取到结果';
+    s += '。可在侧栏「主页 → 图源」里增删来源。';
+    return s;
+  }
   function renderDiscover() {
     const d = S.ui.discover;
-    const enabled = new Set(S.settings.enabledSources || []);
-    const available = allSources().filter((s) => enabled.has(s.id));
-    const src = available.find((x) => x.id === d.source) || available[0] || allSources()[0] || XY.SOURCES[0];
+    const enabledSet = new Set(S.settings.enabledSources || []);
+    const available = allSources().filter((s) => enabledSet.has(s.id));
     const selecting = S.ui.select.active && S.ui.select.source === 'discover';
     const selected = new Set(selecting ? S.ui.select.ids : []);
-    const chips = '<button type="button" class="source-chip source-chip-add" data-action="openSources" aria-label="添加自定义图源" title="输入一个公开图片网页作为自己的推荐图源">＋ 自定义图源</button>' + available.map((s) => '<button type="button" class="source-chip ' + (s.id === d.source ? 'active' : '') + '" data-source="' + s.id + '">' + esc(s.name) + '</button>').join('');
     let body = '';
     if (!available.length) {
-      body = '<div class="notice"><div class="empty-orb">' + icon('sliders') + '</div><strong>还没有开启推荐图源</strong><p>去侧栏最下角的小房子，在「图源」里打开至少一个来源。</p><button type="button" class="solid-btn" data-action="openSources">' + icon('sliders') + '去开启图源</button></div>';
-    } else if (d.loading) {
-      body = '<div class="section-row"><h2>' + esc(src.name) + ' · 正在联网检索</h2><span>请稍等</span></div><div class="skeleton-grid">' + '<div class="skeleton"></div>'.repeat(8) + '</div>';
-    } else if (d.error) {
-      body = '<div class="notice"><div class="empty-orb">' + icon('info') + '</div><strong>没能读取 ' + esc(src.name) + '</strong><p>' + esc(d.error) + '</p><button type="button" class="solid-btn" data-action="recRefresh">' + icon('refresh') + '再试一次</button></div>';
+      body = '<div class="notice"><div class="empty-orb">' + icon('sliders') + '</div><strong>还没有开启推荐图源</strong><p>去侧栏最下角的小房子，在「图源」里打开至少一个来源；打开后这里会自动同时检索全部已开启的图源。</p><button type="button" class="solid-btn" data-action="openSources">' + icon('sliders') + '去开启图源</button></div>';
+    } else if (d.loading && !d.results.length) {
+      body = '<div class="section-row"><h2>正在联网检索 · 全部 ' + available.length + ' 个图源</h2><span>请稍等</span></div><div class="skeleton-grid">' + '<div class="skeleton"></div>'.repeat(8) + '</div>';
+    } else if (d.error && !d.results.length) {
+      body = '<div class="notice"><div class="empty-orb">' + icon('info') + '</div><strong>没能完成检索</strong><p>' + esc(d.error) + '</p><button type="button" class="solid-btn" data-action="recRefresh">' + icon('refresh') + '再试一次</button></div>';
     } else if (!d.results.length) {
-      body = '<div class="rec-empty"><div class="empty-orb">' + icon('search') + '</div><strong style="display:block;color:#f1f8fd;font-size:18px;margin-bottom:6px">' + (d.query ? '没有搜到匹配的灵感' : '这里还没有推荐') + '</strong><p>' + (src.kind === 'custom' ? '这个自定义网页里没有找到可用的图片。试试清空关键词、换一个图源，或检查网址是否能公开打开且包含图片。' : (d.query ? '试试更短的词、换一个图源，或换成英文关键词；也可以点右上角刷新。' : '点右上角刷新当前推荐，或换一个图源看看。')) + '</p>' + (d.query ? '<button type="button" class="soft-btn" data-source="' + esc(d.source) + '" data-clear-rec="1">清空关键词</button>' : '') + '</div>';
+      body = '<div class="rec-empty"><div class="empty-orb">' + icon('search') + '</div><strong style="display:block;color:#f1f8fd;font-size:18px;margin-bottom:6px">' + (d.query ? '没有搜到匹配的灵感' : '这里还没有推荐') + '</strong><p>' + (d.query ? '试试更短的词、换个说法或英文关键词；搜索会同时查你已开启的全部图源，也可以在侧栏「主页 → 图源」里增减来源。' : '点右上角刷新，或在上方输入关键词；搜索会同时查你已开启的全部图源。') + '</p>' + (d.query ? '<button type="button" class="soft-btn" data-action="recClearQuery">清空关键词</button>' : '') + '</div>';
     } else {
       const cards = d.results.map((it, idx) => {
         const imported = S.items.has(it.id);
@@ -469,14 +512,13 @@
           '<span class="rec-source">' + esc(it.origin === 'online' && it.via === 'index' ? (it.originHost || it.provider) : it.provider) + '</span>' + (imported ? '<span class="rec-imported" aria-label="已导入">' + icon('check') + '</span>' : '') + (selecting ? '<span class="select-badge">' + (selected.has(it.id) ? icon('check') : '') + '</span>' : '') +
           '<span class="rec-meta"><strong>' + esc(it.title) + '</strong><small>' + esc(line) + '</small></span></button>';
       }).join('');
-      const heading = src.name + ' · 联网结果';
-      body = (d.message ? '<div class="rec-via">' + icon('info') + '<span>' + esc(d.message) + '</span></div>' : '') + '<div class="section-row"><h2>' + esc(heading) + '</h2><span>' + d.results.length + ' 张灵感 · 点开即看</span></div><div class="rec-grid">' + cards + '</div>';
+      const summary = discoverSummary(d);
+      body = (summary ? '<div class="rec-via">' + icon('info') + '<span>' + esc(summary) + '</span></div>' : '') + '<div class="section-row"><h2>全部图源 · 联网结果</h2><span>' + d.results.length + ' 张灵感 · 点开即看</span></div><div class="rec-grid">' + cards + '</div>';
     }
     const top = selecting
       ? renderSelectionTop('discover', selected.size, d.results.length)
-      : '<header class="disc-head"><div><div class="disc-brand"><span class="mark">' + icon('sparkles') + '</span><span>Photo · Discover</span></div><h1>推荐</h1><p>搜一张好照片，点开进入抽片；左右滑，顺序就是这里。</p></div><button type="button" class="round-btn ' + (d.loading ? 'spinning' : '') + '" data-action="recRefresh" aria-label="刷新当前推荐" title="刷新当前推荐">' + icon('refresh') + '</button></header>' +
-        '<form class="search-bar disc-search" id="recForm" autocomplete="off" role="search">' + icon('search') + '<input id="recQuery" type="search" placeholder="搜摄影师、风格或画面…" aria-label="搜索推荐" value="' + esc(d.query) + '"><button type="submit" class="search-go" aria-label="开始搜索">' + icon('arrow-up-right') + '</button></form>' +
-        '<div class="source-strip" id="sourceStrip" aria-label="图源">' + chips + '</div>';
+      : '<header class="disc-head"><div><h1>推荐</h1></div><button type="button" class="round-btn ' + (d.loading ? 'spinning' : '') + '" data-action="recRefresh" aria-label="刷新当前推荐" title="刷新当前推荐">' + icon('refresh') + '</button></header>' +
+        '<form class="search-bar disc-search" id="recForm" autocomplete="off" role="search">' + icon('search') + '<input id="recQuery" type="search" placeholder="搜摄影师、风格或画面…" aria-label="搜索推荐" value="' + esc(d.query) + '"><button type="submit" class="search-go" aria-label="开始搜索">' + icon('arrow-up-right') + '</button></form>';
     return '<section class="view discover-view" id="discoverView" aria-label="推荐"><div class="disc-scroll ' + (selecting ? 'selecting' : '') + '">' + top + body + '</div></section>';
   }
 
@@ -499,7 +541,7 @@
       '<div class="viewer-stage" id="viewerStage">' + (bad
         ? '<img id="viewerPhoto" alt="" hidden>' + unsupportedViewerHTML(item)
         : '<img id="viewerPhoto" src="' + esc(imageUrl) + '" data-fallback="' + esc(fallbackUrl) + '" alt="' + esc(item.title) + '" decoding="async" draggable="false" style="transform:rotate(' + initialRot + 'deg)">') + '</div>' +
-      '<header class="viewer-top"><button type="button" class="round-btn" data-action="viewerBack" aria-label="返回">' + icon('arrow-left') + '</button><div class="viewer-count">FRAME ' + pad(v.index + 1, 3) + ' / ' + pad(v.queue.length, 3) + '</div><button type="button" class="round-btn heart-btn ' + (fav ? 'fav' : '') + '" data-action="toggleFav" aria-label="' + (fav ? '取消收藏' : '收藏') + '">' + icon('heart') + '</button></header>' +
+      '<header class="viewer-top"><button type="button" class="round-btn" data-action="viewerBack" aria-label="返回">' + icon('arrow-left') + '</button><div class="viewer-count">' + pad(v.index + 1, 3) + ' / ' + pad(v.queue.length, 3) + '</div><button type="button" class="round-btn heart-btn ' + (fav ? 'fav' : '') + '" data-action="toggleFav" aria-label="' + (fav ? '取消收藏' : '收藏') + '">' + icon('heart') + '</button></header>' +
       '<button type="button" class="viewer-corner trash" data-action="viewerTrash" aria-label="删除照片或移出分组">' + icon('trash') + '</button>' +
       '<button type="button" class="viewer-corner add" data-action="viewerPlus" aria-label="' + plusLabel + '">' + icon('plus') + '</button>' +
       (v.sheet === 'info' ? renderInfoSheet(item, inLib) : '') + (v.sheet === 'note' ? renderNoteSheet(item, inLib) : '') + (v.sheet === 'trash' ? renderTrashSheet(item, inLib) : '') + '</section>';
@@ -520,8 +562,9 @@
     }
     if ((item.tags || []).length) rows += '<div class="info-row"><span class="info-key">标签</span><div class="info-val"><div class="info-tags">' + item.tags.map((t) => '<span class="info-tag">' + esc(t) + '</span>').join('') + '</div></div></div>';
     const tip = online && !inLib ? '<div class="info-tip">' + icon('download') + '<span>这是推荐里的一条线上灵感。写下批注或点 <b>♡</b> 收藏，就会把图片下载到本机片单并保存；点右下角 <b>＋</b> 也可以选择分组导入。</span></div>' : '';
-    const hist = '<div class="hist-card" role="group" aria-label="摄影直方图"><div class="hist-head"><div class="hist-title"><strong>直方图</strong><small>LUMA · RGB · 256 LEVELS</small></div><div class="hist-legend" aria-label="亮度与红绿蓝曲线图例"><span class="lum"><i></i>亮度 L</span><span class="r"><i></i>红 R</span><span class="g"><i></i>绿 G</span><span class="b"><i></i>蓝 B</span></div></div>' +
-      '<div class="hist-plot"><canvas id="viewerHistogram" width="1360" height="360" role="img" aria-label="256 级摄影直方图：Rec.709 亮度与红绿蓝三通道"></canvas>' +
+    const hist = '<div class="hist-card" role="group" aria-label="摄影直方图"><div class="hist-head"><div class="hist-title"><strong>直方图</strong><small>RGB COMPOSITE · 256 LEVELS</small></div><div class="hist-legend" aria-label="亮度与红绿蓝曲线图例"><span class="lum"><i></i>亮度 L</span><span class="r"><i></i>红 R</span><span class="g"><i></i>绿 G</span><span class="b"><i></i>蓝 B</span></div></div>' +
+      '<div class="hist-tabs" role="tablist" aria-label="直方图通道"><button type="button" role="tab" class="hist-tab active" data-hist-channel="rgb" aria-selected="true">RGB</button><button type="button" role="tab" class="hist-tab" data-hist-channel="r" aria-selected="false">红 R</button><button type="button" role="tab" class="hist-tab" data-hist-channel="g" aria-selected="false">绿 G</button><button type="button" role="tab" class="hist-tab" data-hist-channel="b" aria-selected="false">蓝 B</button><button type="button" role="tab" class="hist-tab" data-hist-channel="l" aria-selected="false">明度 L</button></div>' +
+      '<div class="hist-plot"><canvas id="viewerHistogram" width="1360" height="560" role="img" aria-label="256 级摄影直方图：RGB 复合，纵向线性自适应"></canvas>' +
       '<div class="hist-clip shadow" id="histShadowClip" title="暗部溢出：亮度 ≤ 2/255 的像素占比"><i class="clip-tri" aria-hidden="true"></i><span id="histShadowPct">--</span></div>' +
       '<div class="hist-clip highlight" id="histHighlightClip" title="高光溢出：任一通道 ≥ 253/255 的像素占比"><span id="histHighlightPct">--</span><i class="clip-tri" aria-hidden="true"></i></div></div>' +
       '<div class="hist-axis"><span>暗部 0</span><span>64</span><span>128</span><span>192</span><span>高光 255</span></div>' +
@@ -582,32 +625,21 @@
           '<p class="custom-source-help">读取这个公开网页里的图片。想让关键词参与检索，可在网址里写 <code>{query}</code>（关键词）和 <code>{page}</code>（页码）。</p>' +
           '<div class="custom-source-form-actions"><button type="button" class="soft-btn" data-action="cancelCustomSource">取消</button><button type="submit" class="solid-btn">' + icon('plus') + '添加来源</button></div></form>'
         : (customs.length >= 12 ? '<p class="custom-source-limit">已添加 12 个自定义图源（本机上限）</p>' : '<button type="button" class="add-custom-source-btn" data-action="showCustomSourceForm">' + icon('plus') + '添加自定义图源</button>');
-      // 安卓安装壳专属：只在实际原生桥存在时显示，网页/PWA 版本保持原界面。
-      let nativeServer = '';
-      if (window.XianyingAndroid && typeof window.XianyingAndroid.getServerInfo === 'function') {
-        try {
-          const info = JSON.parse(window.XianyingAndroid.getServerInfo() || '{}');
-          if (info && info.apiBase) nativeServer = '<div class="native-server-card"><div class="native-server-label">安卓版 · 推荐服务</div><strong class="native-server-url">' + esc(info.apiBase) + '</strong><p>联网推荐与在线图片下载由电脑上的 server.py 提供。手机和电脑连接同一个 Wi‑Fi，点下面可修改电脑地址。</p><button type="button" class="soft-btn native-server-btn" data-action="nativeServer">修改电脑地址</button></div>';
-        } catch (_) { /* 原生信息不可用时不影响普通网页设置 */ }
-      }
-      inner = '<p class="appearance-sub">选择「推荐」里要出现和参与检索的来源。关闭后不会发出该来源的请求；也可以把自己常看的公开网页加进来。</p>' +
+      inner = '<p class="appearance-sub">选择「推荐」里要出现和参与检索的来源。安卓版直接使用这台手机的移动网络/Wi‑Fi 联网检索与下载，不需要电脑或其他服务；关闭的来源不会发出请求。</p>' +
         (customRows ? '<div class="custom-source-heading"><span>自定义图源</span><small>' + customs.length + ' / 12</small></div><div class="custom-source-list">' + customRows + '</div>' : '') + form +
         '<div class="custom-source-heading builtin-source-heading"><span>内置图源</span><small>' + XY.SOURCES.length + ' 个</small></div>' +
         '<div class="source-setting-list">' + rows + '</div>' +
-        '<div class="appearance-note">' + icon('info') + '<span>联网图片经本机服务代理下载，导入时保存到自己的片单。自定义图源直接读取你填写的公开网页；需要登录或由脚本动态加载的页面可能读不到图片。</span></div>' +
-        nativeServer +
+        '<div class="appearance-note">' + icon('info') + '<span>公开图库/索引与自定义网页都由手机自己访问，导入时保存到自己的片单。公开索引的图片版权归原作者，卡片会标注实际来源站点；需要登录或由脚本动态加载的网页可能读不到图片。</span></div>' +
         '<button type="button" class="solid-btn" data-action="applyAppearance">' + icon('check') + '应用图源设置</button>';
     } else {
       const hue = XY.normalizeHue(d.hue);
       const hueTheme = XY.hueTheme(hue);
-      inner = '<p class="appearance-sub">拖动色条选任意颜色：滑到哪儿，界面就是什么颜色。通透度、高光即时预览，照片本身始终保持原色。</p>' +
-        '<div class="hue-picker"><div class="field-label hue-head"><span class="hue-current"><i class="hue-chip" aria-hidden="true"></i><span>界面主色</span></span><output id="hueOut" for="hueRange">' + hue + '° · ' + esc(hueTheme.name) + '</output></div>' +
+      inner = '<div class="hue-picker"><div class="field-label hue-head"><span class="hue-current"><i class="hue-chip" aria-hidden="true"></i><span>界面主色</span></span><output id="hueOut" for="hueRange">' + hue + '° · ' + esc(hueTheme.name) + '</output></div>' +
         '<div class="hue-track"><input class="hue-range" id="hueRange" type="range" min="0" max="360" step="1" value="' + hue + '" aria-label="界面主色（色相）" aria-valuetext="' + hue + ' 度 ' + esc(hueTheme.name) + '"></div>' +
         '<div class="hue-ticks" aria-hidden="true"><span>红</span><span>橙</span><span>黄</span><span>绿</span><span>青</span><span>蓝</span><span>紫</span><span>红</span></div></div>' +
         '<div class="field-label"><span>玻璃通透度</span><output id="opacityOut">' + d.opacity + '%</output></div><input class="glass-range range-clarity" id="opacityRange" type="range" min="15" max="100" step="1" value="' + d.opacity + '" aria-label="玻璃通透度" aria-valuetext="' + d.opacity + '%"><div class="range-ends"><span>乳白磨砂 · 厚</span><span>透明薄片 · 清</span></div>' +
         '<div class="field-label"><span>高光强度</span><output id="highlightOut">' + d.highlight + '%</output></div><input class="glass-range range-highlight" id="highlightRange" type="range" min="0" max="100" step="1" value="' + d.highlight + '" aria-label="高光强度" aria-valuetext="' + d.highlight + '%"><div class="range-ends"><span>沉静无光</span><span>耀眼银辉</span></div>' +
         '<button type="button" class="toggle-row" data-action="toggleDynamic"><div><strong>动态高光</strong><small>背景光晕缓慢呼吸；照片本身始终保持原色</small></div><span class="switch ' + (d.dynamic ? 'on' : '') + '"><i></i></span></button>' +
-        '<div class="appearance-note">' + icon('info') + '<span>液态玻璃只改变界面的色调、磨砂与高光，不给任何照片加滤镜或染色。</span></div>' +
         '<button type="button" class="solid-btn" data-action="applyAppearance">' + icon('check') + '应用这套外观</button>';
     }
     return '<div class="appearance-layer"><div class="sheet-scrim" data-action="closeAppearance"></div><section class="sheet appearance-sheet home-sheet" role="dialog" aria-label="主页 · 外观与图源设置" aria-modal="true"><div class="sheet-handle"></div>' +
@@ -692,10 +724,41 @@
       '<p class="classify-foot">' + (adding ? (fromRec ? '下载到本机片单后，来源、作者与许可会一并保留。' : '一个照片可以同时在多个分组里，可重复添加，不会复制照片。') : '这里只改变分组关系，不会删除分组本身，也不会删除照片。') + '</p></section></div>';
   }
 
+  const DOCK_ITEMS = [['library', 'grid', '片库'], ['viewer', 'aperture', '抽片'], ['discover', 'sparkles', '推荐'], ['tinge', 'palette', '调色']];
   function renderDock() {
     const tab = S.ui.tab;
-    const btn = (id, ic, label) => '<button type="button" class="dock-btn ' + (tab === id ? 'active' : '') + '" data-tab="' + id + '" aria-label="' + label + '"' + (tab === id ? ' aria-current="page"' : '') + '>' + icon(ic) + '</button>';
-    return '<nav class="dock" aria-label="主导航">' + btn('library', 'grid', '片单') + btn('viewer', 'aperture', '抽片') + btn('discover', 'sparkles', '推荐') + '</nav>';
+    const idx = Math.max(0, DOCK_ITEMS.findIndex((x) => x[0] === tab));
+    const btns = DOCK_ITEMS.map(([id, ic, label]) => '<button type="button" class="dock-btn ' + (tab === id ? 'active' : '') + '" data-tab="' + id + '" aria-label="' + label + '"' + (tab === id ? ' aria-current="page"' : '') + '>' + icon(ic) + '</button>').join('');
+    return '<nav class="dock" data-active="' + idx + '" aria-label="主导航"><span class="dock-pill" aria-hidden="true"></span>' + btns + '</nav>';
+  }
+  /* 底栏滑块：切界面时从旧位置「果冻」滑到新位置（中段拉长、末段轻压回弹），不再每个图标各自弹一下 */
+  let prevDockIndex = null;
+  function animateDockPill() {
+    const dockEl = $app.querySelector('.dock');
+    if (!dockEl) return;
+    const idx = +dockEl.dataset.active || 0;
+    const pill = dockEl.querySelector('.dock-pill');
+    if (!pill) { prevDockIndex = idx; return; }
+    const btns = Array.from(dockEl.querySelectorAll('.dock-btn'));
+    const cs = getComputedStyle(dockEl);
+    const bw = parseFloat(cs.getPropertyValue('--dock-btn-w')) || (btns[0] ? btns[0].offsetWidth : 48);
+    const gap = parseFloat(cs.getPropertyValue('--dock-gap')) || 5;
+    const step = bw + gap;
+    const to = idx * step;
+    pill.style.transform = 'translate3d(' + to.toFixed(1) + 'px,0,0)';
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prevDockIndex !== null && prevDockIndex !== idx && !reduce && typeof pill.animate === 'function') {
+      const from = prevDockIndex * step, dir = Math.sign(to - from), dist = Math.abs(to - from);
+      try {
+        pill.animate([
+          { transform: 'translate3d(' + from.toFixed(1) + 'px,0,0) scaleX(1)', offset: 0 },
+          { transform: 'translate3d(' + (from + dir * dist * 0.6).toFixed(1) + 'px,0,0) scaleX(1.2)', offset: 0.46 },
+          { transform: 'translate3d(' + (to - dir * Math.min(9, dist * 0.08)).toFixed(1) + 'px,0,0) scaleX(.94)', offset: 0.82 },
+          { transform: 'translate3d(' + to.toFixed(1) + 'px,0,0) scaleX(1)', offset: 1 },
+        ], { duration: 540, easing: 'cubic-bezier(.3,.72,.28,1)' });
+      } catch (_) { /* noop */ }
+    }
+    prevDockIndex = idx;
   }
 
   // 片库只改网格列数，不重建节点；用 FLIP 让每张缩略图从旧位置平滑滑到新位置，并以双指中点/指针位置为锚。
@@ -793,7 +856,9 @@
       focusId = document.activeElement.id; try { selStart = document.activeElement.selectionStart; selEnd = document.activeElement.selectionEnd; } catch (_) { /* number input */ }
     }
     let main = '';
-    if (S.ui.tab === 'library') main = renderLibrary(); else if (S.ui.tab === 'discover') main = renderDiscover(); else main = renderViewer();
+    if (S.ui.tab === 'library') main = renderLibrary(); else if (S.ui.tab === 'discover') main = renderDiscover();
+    else if (S.ui.tab === 'tinge') main = '<section class="view tinge-view" id="tingeView" aria-label="调色"></section>';
+    else main = renderViewer();
     let extra = '';
     if (S.ui.classify) extra += renderClassify();
     if (S.ui.batch) extra += renderBatchSheet();
@@ -803,6 +868,7 @@
     if (S.ui.drawer && !S.ui.select.active && !S.ui.appearanceDraft && !S.ui.modal && !S.ui.groupDialog && !S.ui.classify && !S.ui.batch) extra += renderDrawer();
     if (S.ui.toast) extra += toastHTML(S.ui.toast);
     $app.innerHTML = '<div class="ambient"></div>' + main + (S.ui.select.active ? renderSelectionBar() : renderDock()) + extra;
+    animateDockPill();
     $app.classList.toggle('overlay-open', !!(S.ui.classify || S.ui.batch || S.ui.modal || S.ui.appearanceDraft || S.ui.groupDialog || (S.ui.tab === 'viewer' && S.ui.viewer.sheet)));
     const renderedView = $app.querySelector('.view');
     if (renderedView && S.ui.tab !== lastRenderedTab) {
@@ -849,6 +915,40 @@
   }
 
   /* ───────── 交互：视图切换 ───────── */
+  /* ───────── 调色（第四个主界面）：把片库照片作为风格库传入调色层；照片 A 由调色界面里「导入照片」临时选入 ───────── */
+  function enterTinge() {
+    if (!window.Tinge || typeof window.Tinge.enter !== 'function') { toast('调色组件尚未加载，请稍后再试', '', '', 2300); return; }
+    if (window.Tinge.isActive && window.Tinge.isActive()) return;
+    const urls = [];
+    const blobUrl = (blob) => { const u = URL.createObjectURL(blob); urls.push(u); return u; };
+    // 风格库 = 片库里原本导入的全部照片；缩略图 720px 足够卡片预览和 220px 分析
+    const lib = allLibrary().map((x) => {
+      let src = '';
+      if (x.thumbBlob instanceof Blob && x.thumbBlob.size) src = blobUrl(x.thumbBlob);
+      else if (x.displayBlob instanceof Blob && x.displayBlob.size) src = blobUrl(x.displayBlob);
+      else if (x.imageBlob instanceof Blob && x.imageBlob.size) src = blobUrl(x.imageBlob);
+      else src = XY.Media.viewerSrc(x) || x.thumb || x.image || '';
+      const nm = String(x.title || x.filename || '照片').replace(/\.[^.]+$/, '').trim() || '照片';
+      return { id: x.id, name: nm.slice(0, 14), fav: !!x.favorite, src };
+    });
+    try {
+      window.Tinge.enter({
+        library: lib,
+        // 成片保存：安卓走原生相册（MediaStore），浏览器走下载；不写回 IndexedDB 片库
+        onSave: async (blob, meta) => {
+          const base = String((meta && meta.name) || '调色').replace(/\.[^.]+$/, '') || '调色';
+          return await saveBlobLocally(blob, { title: base + ' 调色', filename: base + ' 调色.png', origin: 'local' });
+        },
+        onGoLibrary: () => switchTab('library'),
+        onLeave: () => { urls.forEach((u) => { try { URL.revokeObjectURL(u); } catch (_) { /* noop */ } }); },
+      });
+    } catch (err) {
+      console.warn('[Photo] 进入调色失败', err);
+      urls.forEach((u) => { try { URL.revokeObjectURL(u); } catch (_) { /* noop */ } });
+      toast('进入调色失败：' + (err && err.message ? err.message : '未知错误'), '', '', 2800);
+    }
+  }
+
   function initViewerFromLibrary() {
     const ids = filteredLibrary().map((x) => x.id);
     let idx = 0;
@@ -857,6 +957,9 @@
     S.ui.returnTab = 'library';
   }
   function switchTab(tab) {
+    // 已在调色页时再点底栏「调色」：把收起的调色面板重新展开（查看大图 → 回到编辑）
+    if (tab === 'tinge' && S.ui.tab === 'tinge') { if (window.Tinge && typeof window.Tinge.expand === 'function') window.Tinge.expand(); return; }
+    const prev = S.ui.tab;
     if (S.ui.tab === 'viewer' && S.ui.viewer.sheet === 'note') { commitNoteDraft(); const ae = document.activeElement; if (ae && typeof ae.blur === 'function') ae.blur(); }
     if (S.ui.tab === 'viewer' && tab !== 'viewer') clearViewerPreviews();
     S.ui.drawer = false; S.ui.classify = null; S.ui.modal = null;
@@ -868,9 +971,14 @@
     }
     if (tab === 'library') S.ui.returnTab = 'library';
     if (tab === 'discover') S.ui.returnTab = 'discover';
+    if (tab === 'tinge') S.ui.returnTab = 'tinge';
     S.ui.tab = tab;
+    if (prev === 'tinge' && tab !== 'tinge' && window.Tinge && window.Tinge.isActive && window.Tinge.isActive()) window.Tinge.leave();
     renderApp();
     if (tab === 'viewer') preloadViewerAround();
+    if (tab === 'tinge') enterTinge();
+    // 推荐改为首次打开再联网：不在片库/抽片/调色启动时抢占本机服务的连接，也不让用户没看推荐就先等网络。
+    if (tab === 'discover' && !S.ui.discover.loaded && allSources().some((s) => (S.settings.enabledSources || []).includes(s.id))) loadDiscover();
   }
   function openFrom(id, source) {
     commitNoteDraft();
@@ -935,7 +1043,7 @@
         }
       }
     }
-    const count = root.querySelector('.viewer-count'); if (count) count.textContent = 'FRAME ' + pad(v.index + 1, 3) + ' / ' + pad(v.queue.length, 3);
+    const count = root.querySelector('.viewer-count'); if (count) count.textContent = pad(v.index + 1, 3) + ' / ' + pad(v.queue.length, 3);
     const heart = root.querySelector('[data-action="toggleFav"]');
     if (heart) { heart.classList.toggle('fav', fav); heart.setAttribute('aria-label', fav ? '取消收藏' : '收藏'); }
     const old = root.querySelector('.viewer-docked'); if (old) old.remove();
@@ -1197,49 +1305,90 @@
     else toast('导入失败：' + (failed ? '网络或图片不可用，请重试' : '没有可导入的作品'), '', '', 3200);
   }
 
-  /* ───────── 交互：在线推荐 ───────── */
+  /* ───────── 交互：在线推荐（同时检索全部已开启图源，交错整合 + 去重，先返回的先上屏） ───────── */
   let searchAbort = null;
-  async function loadSource(sourceId, opts) {
+  function withTimeout(promise, ms) {
+    return new Promise((resolve) => {
+      let done = false;
+      const timer = setTimeout(() => { if (!done) { done = true; resolve({ ok: false, error: 'timeout' }); } }, ms);
+      promise.then((res) => { if (!done) { done = true; clearTimeout(timer); resolve({ ok: true, res }); } },
+                   (err) => { if (!done) { done = true; clearTimeout(timer); resolve({ ok: false, error: err }); } });
+    });
+  }
+  /* 去重键：图片都经 /api/image?url=… 代理，先还原成真实原图地址再比较，避免把不同图当成同一张 */
+  function discoverKey(it) {
+    let u = String(it.fullImage || it.image || '');
+    const m = u.match(/^\/api\/image\?(?:.*&)?url=([^&]+)/);
+    if (m) { try { u = decodeURIComponent(m[1]); } catch (_) { /* 保留原串 */ } }
+    if (/^https?:\/\//i.test(u)) u = u.split('?')[0];
+    return u || String(it.id || it.title || '');
+  }
+  function mergeDiscover(enabled, buckets) {
+    const lists = enabled.map((s) => buckets.get(s.id)).filter((a) => a && a.length);
+    const out = [], seen = new Set();
+    for (let i = 0; out.length < 72; i++) {
+      let any = false;
+      for (const list of lists) {
+        if (i < list.length) {
+          any = true;
+          const it = list[i];
+          const key = discoverKey(it);
+          if (seen.has(key)) continue;
+          seen.add(key); out.push(it);
+        }
+      }
+      if (!any) break;
+    }
+    return out;
+  }
+  async function loadDiscover(opts) {
     const d = S.ui.discover;
     const refresh = !!(opts && opts.refresh);
     const prevKey = d.results.map((x) => x.id).join('|');
     if (S.ui.select.active) clearSelection(false);
     if (S.ui.batch && S.ui.batch.kind === 'addRec') S.ui.batch = null;
-    if (opts && opts.clearQuery) d.query = '';
-    d.page = refresh ? Math.max(1, d.page || 1) + 1 : 1;
-    d.source = sourceId; d.error = ''; d.results = []; d.message = ''; d.via = '';
+    if (opts && opts.clearQuery) { d.query = ''; const inp = document.getElementById('recQuery'); if (inp) inp.value = ''; }
     if (searchAbort) { try { searchAbort.abort(); } catch (_) { /* noop */ } searchAbort = null; }
-    const source = sourceById(sourceId);
-    if (!source) { d.loading = false; d.error = '这个图源已停用，请换一个来源。'; renderApp(); return; }
-    if (!(S.settings.enabledSources || []).includes(sourceId)) { d.loading = false; d.error = '这个图源已在侧栏「主页 → 图源」中关闭。'; renderApp(); return; }
-    const custom = source.kind === 'custom';
+    d.page = refresh ? Math.max(1, d.page || 1) + 1 : 1;
+    d.error = ''; d.results = []; d.message = ''; d.via = ''; d.used = []; d.failed = []; d.loaded = true;
+    const enabledSet = new Set(S.settings.enabledSources || []);
+    const enabled = allSources().filter((s) => enabledSet.has(s.id));
+    if (!enabled.length) { d.loading = false; renderApp(); return; }
+    const ctrl = new AbortController(); searchAbort = ctrl;
+    const buckets = new Map(), finished = new Set();
+    let done = 0, partialShown = false;
     d.loading = true; renderApp();
-    searchAbort = new AbortController();
-    const myAbort = searchAbort;
-    try {
-      const res = await Providers.search(custom ? 'custom' : sourceId, d.query, myAbort.signal, d.page || 1, custom ? { url: source.url, name: source.name } : null);
-      if (myAbort !== searchAbort) return;
-      d.loading = false; d.results = res && Array.isArray(res.items) ? res.items : [];
-      // 官方直连若暂不支持翻页而返回同一批，刷新时轮换一下，保证用户能看到新的当前画面。
-      if (refresh && d.results.length > 1 && d.results.map((x) => x.id).join('|') === prevKey) d.results = d.results.slice(1).concat(d.results.slice(0, 1));
-      d.message = (res && res.message) || ''; d.via = (res && res.via) || '';
-      if (!d.results.length) d.error = custom ? '这个网页里没有找到可用的图片。请确认网址公开可打开，且页面直接包含图片；需要登录或脚本动态加载的页面暂不支持。' : '没有取到可用的图片，试试换一个更具体的关键词。';
-      renderApp();
-    } catch (err) {
-      if (myAbort !== searchAbort) return;
-      d.loading = false;
-      const timeout = err && (err.name === 'AbortError' || /timeout|aborted/i.test(String(err.message || err)));
-      d.error = timeout
-        ? (custom ? '读取网页超时。请确认网址能在浏览器中直接打开，然后重试。' : '连接超时。请确认设备可以访问网络（必要时开启 VPN），然后点下面按钮重试。')
-        : '请求失败：' + (err && err.message ? err.message : '网络不可用') + (custom ? '。请检查网址能否公开打开、是否需要登录，或页面是否由脚本动态加载图片。' : '。可检查网络 / VPN 后重试。');
-      renderApp();
-    }
+    const commit = (final) => {
+      if (ctrl !== searchAbort) return;
+      let res = mergeDiscover(enabled, buckets);
+      // 刷新时若与上一屏完全相同（部分直连不支持翻页），轮换首尾让用户看到新画面
+      if (final && refresh && res.length > 1 && res.map((x) => x.id).join('|') === prevKey) res = res.slice(1).concat(res.slice(0, 1));
+      d.results = res;
+      d.used = enabled.filter((s) => (buckets.get(s.id) || []).length).map((s) => s.name);
+      d.failed = enabled.filter((s) => finished.has(s.id) && !(buckets.get(s.id) || []).length).map((s) => s.name);
+      d.loading = !final;
+      if (final && !res.length) d.error = '已开启的 ' + enabled.length + ' 个图源这次都没有取到结果。可以换个更具体的关键词，或检查网络后点右上角刷新重试。';
+      // 用户已切到别的界面（抽片 / 调色…）时只更新数据，不打断当前界面
+      if (S.ui.tab === 'discover' && !S.ui.appearanceDraft) renderApp();
+    };
+    enabled.forEach((s) => {
+      const custom = s.kind === 'custom';
+      const p = Providers.search(custom ? 'custom' : s.id, d.query, ctrl.signal, d.page, custom ? { url: s.url, name: s.name } : null);
+      // 多来源真实检索时部分公开索引/直连会较慢；给足 28 秒，先返回的来源仍立即上屏。
+      withTimeout(p, 28000).then((r) => {
+        if (ctrl !== searchAbort) return;
+        done++; finished.add(s.id);
+        if (r.ok && r.res && Array.isArray(r.res.items) && r.res.items.length) buckets.set(s.id, r.res.items);
+        if (done >= enabled.length) commit(true);
+        else if (!partialShown && buckets.size) { partialShown = true; commit(false); }
+      });
+    });
   }
   function refreshDiscover() {
     const d = S.ui.discover;
     if (d.loading) return;
     if (S.ui.select.active) clearSelection(false);
-    loadSource(d.source, { refresh: true });
+    loadDiscover({ refresh: true });
   }
 
   /* ───────── 媒体后台队列：先即时入库出占位，再后台生成缩略图与 2560px 显示图 ───────── */
@@ -2004,13 +2153,22 @@
     const d = S.ui.appearanceDraft; if (!d) return;
     const draftCustoms = (d.customSources || []).map((s) => ({ id: s.id, name: s.name, url: s.url }));
     const known = new Set(XY.SOURCES.map((s) => s.id).concat(draftCustoms.map((s) => s.id)));
+    const prevSources = JSON.stringify([S.settings.enabledSources || [], customSources().map((x) => x.id)]);
     S.settings = Object.assign({}, S.settings, { tone: 'hue', hue: XY.normalizeHue(d.hue), opacity: +d.opacity, highlight: +d.highlight, dynamic: !!d.dynamic, enabledSources: (d.enabledSources || []).filter((id) => known.has(id)), customSources: draftCustoms });
     Store.saveSettings(S.settings); S.ui.appearanceDraft = null; S.ui.customSourceDraft = null; renderApp(); toast(S.ui.homeTab === 'sources' ? '图源设置已应用' : '外观已应用 · 液态玻璃', '', '', 2200);
-    const disc = S.ui.discover;
-    if (!(S.settings.enabledSources || []).includes(disc.source)) {
-      const next = allSources().find((s) => (S.settings.enabledSources || []).includes(s.id));
-      if (next) { disc.query = ''; loadSource(next.id, { clearQuery: true }); }
-      else { const first = allSources()[0] || XY.SOURCES[0]; disc.source = first.id; disc.query = ''; disc.results = []; disc.error = ''; disc.message = ''; disc.loading = false; renderApp(); toast('设置已保存 · 当前没有开启的推荐图源'); }
+    const nextSources = JSON.stringify([S.settings.enabledSources || [], draftCustoms.map((x) => x.id)]);
+    if (prevSources !== nextSources) {
+      const disc = S.ui.discover;
+      if (!allSources().some((s) => (S.settings.enabledSources || []).includes(s.id))) {
+        disc.results = []; disc.error = ''; disc.message = ''; disc.loading = false; disc.loaded = false; disc.used = []; disc.failed = []; renderApp();
+        toast('设置已保存 · 当前没有开启的推荐图源', '', '', 2400);
+      } else if (S.ui.tab !== 'discover') {
+        // 在其他主界面改了图源：清掉旧推荐并标记未加载，等用户真正打开推荐时再整合检索。
+        disc.results = []; disc.error = ''; disc.message = ''; disc.loading = false; disc.loaded = false; disc.used = []; disc.failed = []; disc.page = 1;
+      } else {
+        // 图源有变化：推荐页按新的来源集合重新整合检索
+        loadDiscover();
+      }
     }
   }
   $app.addEventListener('input', (e) => {
@@ -2515,18 +2673,16 @@
     if (e.target.id === 'recForm') {
       e.preventDefault(); const inp = document.getElementById('recQuery'); if (inp) S.ui.discover.query = inp.value.trim();
       const d = S.ui.discover;
-      if (!(S.settings.enabledSources || []).includes(d.source)) {
-        const first = allSources().find((s) => (S.settings.enabledSources || []).includes(s.id));
-        if (!first) { toast('还没有开启任何联网图源，请到侧栏主页 → 图源里开启'); return; }
-        loadSource(first.id); return;
-      }
-      d.turn = 0; loadSource(d.source);
+      if (!allSources().some((s) => (S.settings.enabledSources || []).includes(s.id))) { toast('还没有开启任何联网图源，请到侧栏主页 → 图源里开启'); return; }
+      d.turn = 0; loadDiscover();
     }
   });
   $file.addEventListener('change', () => { importFiles($file.files); });
 
   $app.addEventListener('click', async (e) => {
     if (suppressClick) { suppressClick = false; return; }
+    const histTab = e.target.closest('.hist-tab[data-hist-channel]');
+    if (histTab) { histMode = histTab.dataset.histChannel; if (histData) renderHistogramPlot(); return; }
     const tile = e.target.closest('[data-open]');
     if (tile) {
       const from = tile.dataset.openFrom || (S.ui.tab === 'discover' ? 'discover' : 'library');
@@ -2543,7 +2699,6 @@
     }
     const renameBtn = e.target.closest('[data-group-rename]'); if (renameBtn) { openGroupDialog('rename', renameBtn.dataset.groupRename); return; }
     const deleteBtn = e.target.closest('[data-group-delete]'); if (deleteBtn) { openGroupDialog('delete', deleteBtn.dataset.groupDelete); return; }
-    const sourceBtn = e.target.closest('[data-source]'); if (sourceBtn) { loadSource(sourceBtn.dataset.source, { clearQuery: !!sourceBtn.dataset.clearRec }); return; }
     const toneBtn = e.target.closest('.tone-card[data-tone]'); if (toneBtn && S.ui.appearanceDraft) { S.ui.appearanceDraft.tone = toneBtn.dataset.tone; syncAppearanceDom(); return; }
     const act = e.target.closest('[data-action]'); if (!act) return;
     const a = act.dataset.action;
@@ -2552,7 +2707,6 @@
       case 'import': pickFiles(); break;
       case 'openAppearance': openAppearance(); break;
       case 'openSources': openAppearance('sources'); break;
-      case 'nativeServer': if (window.XianyingAndroid && typeof window.XianyingAndroid.openServerSettings === 'function') window.XianyingAndroid.openServerSettings(); break;
       case 'closeAppearance': closeAppearance(); break;
       case 'applyAppearance': applyAppearance(); break;
       case 'showCustomSourceForm': if (S.ui.appearanceDraft) { S.ui.customSourceDraft = { name: '', url: '' }; renderApp(); { const el = document.getElementById('customSourceName'); if (el) el.focus({ preventScroll: true }); } } break;
@@ -2577,6 +2731,7 @@
       case 'confirmBatchDelete': await confirmBatchDelete(); break;
       case 'undoDelete': await undoDelete(); break;
       case 'recRefresh': refreshDiscover(); break;
+      case 'recClearQuery': loadDiscover({ clearQuery: true }); break;
       case 'toggleClassifyGroup': if (S.ui.classify) { const gid = act.dataset.gid; const cur = S.ui.classify.selected || []; S.ui.classify.selected = cur.includes(gid) ? cur.filter((x) => x !== gid) : cur.concat([gid]); const on = S.ui.classify.selected.includes(gid); act.classList.toggle('active', on); act.setAttribute('aria-pressed', String(on)); const box = act.querySelector('.pick-box'); if (box) box.innerHTML = on ? icon('check') : ''; } break;
       case 'cancelClassify': closeClassify(); break;
       case 'confirmClassify': await confirmClassify(); break;
@@ -2606,6 +2761,8 @@
 
   // 安卓返回键/全面屏侧滑返回：只关闭当前一层的取消或返回。返回 true 表示网页已消费，原生层不再累计退出手势。
   window.XianyingBack = function () {
+    // 调色页：先消费页内的临时层（全部片库弹层 / 对比原图 / 收起的面板）；都没有时与其他主界面一致，交还给系统
+    if (S.ui.tab === 'tinge') return !!(window.Tinge && typeof window.Tinge.back === 'function' && window.Tinge.back());
     if (document.querySelector('#drawer.is-closing')) return true;
     if (S.ui.customSourceDraft) { S.ui.customSourceDraft = null; renderApp(); return true; }
     if (S.ui.groupDialog) { closeGroupDialog(); return true; }
@@ -2621,6 +2778,7 @@
   };
 
   window.addEventListener('keydown', (e) => {
+    if (S.ui.tab === 'tinge') return; // 调色页的键盘（Esc 收层）由调色层自己处理
     const tag = (e.target && e.target.tagName) || '';
     if (/^(INPUT|TEXTAREA)$/.test(tag)) {
       if (e.key === 'Escape') { e.preventDefault(); if (S.ui.customSourceDraft) { S.ui.customSourceDraft = null; renderApp(); } else if (S.ui.groupDialog) closeGroupDialog(); else if (S.ui.appearanceDraft) closeAppearance(); else if (S.ui.classify) closeClassify(); else if (S.ui.modal) closeModal(); else if (S.ui.drawer) syncDrawerDom(false); else if (S.ui.tab === 'viewer' && S.ui.viewer.sheet) closeSheet(); }
@@ -2676,11 +2834,9 @@
         if (touched) await Store.put(it);
       }
       if (S.ui.filter.startsWith('group:') && !validGroups.has(S.ui.filter.slice(6))) S.ui.filter = 'all';
-      const firstSource = allSources().find((s) => (S.settings.enabledSources || []).includes(s.id));
       const d = S.ui.discover;
-      d.source = firstSource ? firstSource.id : (allSources()[0] || XY.SOURCES[0]).id; d.query = ''; d.results = []; d.error = ''; d.loading = false; d.message = ''; d.via = ''; d.turn = 0; d.page = 1;
+      d.query = ''; d.results = []; d.loaded = false; d.error = ''; d.loading = false; d.message = ''; d.via = ''; d.turn = 0; d.page = 1; d.used = []; d.failed = [];
       renderApp();
-      if (firstSource) loadSource(firstSource.id);
       appReady = true;
       sharedImportRequested = false;
       setTimeout(drainAndroidIncoming, 0);
@@ -2690,7 +2846,7 @@
       $app.innerHTML = '<div class="viewer-empty" style="position:absolute;inset:0"><div class="empty-orb">' + icon('info') + '</div><strong>本机片库没有打开</strong><p>' + esc(err && err.message ? err.message : '未知错误') + '<br>请刷新页面再试，或检查浏览器是否禁用了本机存储。</p></div>';
     }
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-    window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=0.11.3').catch(() => { /* 本地开发可无 SW */ }));
+    window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=0.19.0').catch(() => { /* 本地开发可无 SW */ }));
     }
   }
   init();

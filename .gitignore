@@ -29,8 +29,8 @@ tests/fixtures/dng/
 
 # ── 发布包：只提交最新安卓版 APK 与校验值 ──
 dist/*
-!dist/Photo-v0.11.3-android.apk
-!dist/Photo-v0.11.3-android.sha256
+!dist/Photo-v0.19.0-android.apk
+!dist/Photo-v0.19.0-android.sha256
 
 # ── 截图：只提交 README / 文档引用的精选截图 ──
 screenshots/*
@@ -57,3 +57,5 @@ screenshots/restore-v0112/*
 !screenshots/restore-v0112/v0112-02-original-deleted-save-enabled.png
 !screenshots/restore-v0112/v0112-03-restored-and-disabled-again.png
 !screenshots/restore-v0112/v0112-04-viewer-restored-second-backup.png
+!screenshots/v0130/
+!screenshots/standalone-v019/

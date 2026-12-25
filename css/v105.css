@@ -277,3 +277,25 @@ html.native-android .viewer-unsupported{background:#111f2d;border-color:rgba(var
   .hist-stats{display:none}
   .hist-clip{top:3px;height:15px;padding:0 5px;font-size:7px}
 }
+
+/* ───────── v0.19 Photoshop 风格：更高画布 + 通道切换 + 线性自适应纵轴 ───────── */
+.hist-tabs{display:flex;align-items:center;gap:4px;margin:0 0 8px;padding:3px;border-radius:11px;background:rgba(2,8,14,.48);border:1px solid rgba(var(--tint),.13)}
+.hist-tab{flex:1;min-width:0;height:25px;padding:0 4px;border-radius:8px;font-size:9.5px;font-weight:640;letter-spacing:.02em;color:rgba(207,225,240,.56);white-space:nowrap;transition:background-color .18s ease,color .18s ease}
+.hist-tab[data-hist-channel="rgb"].active{color:#09121b;background:linear-gradient(145deg,#f4f9fd,#b7c9d8)}
+.hist-tab[data-hist-channel="r"].active{color:#1a070c;background:linear-gradient(145deg,#ffd3db,#ff728c)}
+.hist-tab[data-hist-channel="g"].active{color:#04150e;background:linear-gradient(145deg,#d2ffec,#42d99c)}
+.hist-tab[data-hist-channel="b"].active{color:#03101f;background:linear-gradient(145deg,#d3eaff,#59a8ff)}
+.hist-tab[data-hist-channel="l"].active{color:#0a1018;background:linear-gradient(145deg,#ffffff,#c7d2dc)}
+.hist-tab:active{transform:scale(.95)}
+#viewerHistogram{aspect-ratio:1360/560!important;min-height:116px}
+.hist-plot{position:relative}
+.hist-title small{color:rgba(205,226,243,.55)}
+@media (orientation:landscape) and (max-height:520px){
+  .viewer-docked .hist-card{height:142px!important;padding:6px 10px 5px!important}
+  .hist-tabs{height:22px;margin-bottom:3px;padding:2px;border-radius:8px}
+  .hist-tab{height:18px;font-size:7.5px;border-radius:6px}
+  .hist-plot{height:66px!important}
+  #viewerHistogram{height:66px!important;min-height:0!important;aspect-ratio:auto!important}
+  .hist-title small{display:inline!important}
+}
+@media (prefers-reduced-motion:reduce){.hist-tab{transition:none!important}}
