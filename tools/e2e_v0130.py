@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Photo v0.19.2 验收：四界面底栏（果冻滑块）+ 调色作为第四个主界面 + 追色/调整合并滑动面板 + 点图收起/展开 + 推荐整合全部图源。
+"""Photo v0.20.0 验收：四界面底栏（果冻滑块）+ 调色作为第四个主界面 + 追色/调整合并滑动面板 + 点图收起/展开 + 推荐整合全部图源。
 全部使用真实鼠标事件（Input.dispatchMouseEvent）与真实文件选择（DOM.setFileInputFiles，穿透 Shadow DOM）。"""
 import base64, json, shutil, subprocess, sys, time, urllib.request
 from pathlib import Path
@@ -128,7 +128,7 @@ def main():
         cdp = CDP(page["webSocketDebuggerUrl"]); cdp.send("Page.enable"); cdp.send("Runtime.enable"); cdp.send("DOM.enable")
         cdp.send("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": False})
         stub = """window.__savedGallery=[];window.XianyingAndroid={
-          getServerInfo:function(){return JSON.stringify({apiBase:'http://127.0.0.1:8790',defaultBase:'http://127.0.0.1:8790',version:'0.19.2'});},
+          getServerInfo:function(){return JSON.stringify({apiBase:'http://127.0.0.1:8790',defaultBase:'http://127.0.0.1:8790',version:'0.20.0'});},
           openServerSettings:function(){},getIncomingImages:function(){return '[]';},ackIncomingImage:function(){},
           saveImageToGallery:function(n,m,b){window.__savedGallery.push({name:n,mime:m,len:b.length,head:b.slice(0,64)});return JSON.stringify({ok:true,name:n,bucket:'Pictures/Photo'});},
           getGalleryImageStatus:function(n,s){return JSON.stringify({exists:false});}
@@ -136,8 +136,8 @@ def main():
         cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": stub})
         cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
         cdp.wait("document.querySelectorAll('#libGrid .tile').length>=9 && !!window.Tinge && !!window.TingeEngine", 30, "seed library")
-        assert cdp.js("XY.APP_VERSION") == "0.19.2", cdp.js("XY.APP_VERSION")
-        print("✓ 版本 0.19.2，片库 9 张就绪", flush=True)
+        assert cdp.js("XY.APP_VERSION") == "0.20.0", cdp.js("XY.APP_VERSION")
+        print("✓ 版本 0.20.0，片库 9 张就绪", flush=True)
 
         # ───── 1) 四界面底栏：片库 / 抽片 / 推荐 / 调色 + 滑动指示器 ─────
         dock = cdp.js("({tabs:[...document.querySelectorAll('.dock-btn')].map(b=>b.dataset.tab),pill:!!document.querySelector('.dock-pill'),active:document.querySelector('.dock-btn.active').dataset.tab,pt:document.querySelector('.dock-pill').style.transform,step:(parseFloat(getComputedStyle(document.querySelector('.dock')).getPropertyValue('--dock-btn-w'))+parseFloat(getComputedStyle(document.querySelector('.dock')).getPropertyValue('--dock-gap')))})")
@@ -562,7 +562,7 @@ def main():
         cdp.shot("09-closed-empty.png", settle=.25)
         assert len(cdp.exceptions) == 0, cdp.exceptions[:4]
         print("✓ 左上角 ×：清除内存中照片与临时调整/裁剪，回到空状态引导页；片库仍 9 张、本地存储无变化、无提示字样、无 JS 异常", flush=True)
-        print("PASS 11 组验收 · Photo v0.19.2 四界面底栏 / 调色主界面 / 追色+调整滑动分页 / 查看大图 / 推荐整合检索 / 关闭清空 / 放大持久化 / 滑杆防误触与玻璃提示", flush=True)
+        print("PASS 11 组验收 · Photo v0.20.0 四界面底栏 / 调色主界面 / 追色+调整滑动分页 / 查看大图 / 推荐整合检索 / 关闭清空 / 放大持久化 / 滑杆防误触与玻璃提示", flush=True)
     except Exception:
         import traceback; traceback.print_exc(); sys.exit(1)
     finally:

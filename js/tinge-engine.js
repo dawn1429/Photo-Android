@@ -52,7 +52,8 @@
   function analyze(imageData) {
     const data = imageData.data, n = data.length / 4;
     const hist = new Float64Array(LAB_BINS);
-    let sumA = 0, sumB = 0, sumA2 = 0, sumB2 = 0, sumL = 0, sumL2 = 0, cnt = 0;
+    let sumA = 0, sumB = 0, sumA2 = 0, sumB2 = 0, cntC = 0;
+    let sumL = 0, sumL2 = 0, cntT = 0, cnt = 0;
     const step = Math.max(1, Math.floor(n / 24000));
     for (let p = 0; p < n; p += step) {
       const i = p * 4;
@@ -60,19 +61,29 @@
       let bin = Math.floor(lab[0] / 100 * (LAB_BINS - 1));
       if (bin < 0) bin = 0; else if (bin >= LAB_BINS) bin = LAB_BINS - 1;
       hist[bin]++;
-      sumA += lab[1]; sumB += lab[2]; sumA2 += lab[1] * lab[1]; sumB2 += lab[2] * lab[2];
-      sumL += lab[0]; sumL2 += lab[0] * lab[0];
       cnt++;
+      // 明度统计剔除接触纯黑/纯白的边缘；色度统计再排除近黑白（此区域 a/b 噪声大），避免白墙、黑边、裁切水印劫持参考风格。
+      if (lab[0] >= 2 && lab[0] <= 98) { sumL += lab[0]; sumL2 += lab[0] * lab[0]; cntT++; }
+      if (lab[0] >= 5 && lab[0] <= 95) {
+        sumA += lab[1]; sumB += lab[2]; sumA2 += lab[1] * lab[1]; sumB2 += lab[2] * lab[2]; cntC++;
+      }
     }
     const cdf = new Float32Array(LAB_BINS);
     let acc = 0;
     for (let i = 0; i < LAB_BINS; i++) { acc += hist[i]; cdf[i] = acc / cnt; }
-    const meanA = sumA / cnt, meanB = sumB / cnt, meanL = sumL / cnt;
+    const cc = cntC || cnt, ct = cntT || cnt;
+    if (!cntC) { // 极端纯黑/纯白图：退回全图统计
+      sumA = 0; sumB = 0; sumA2 = 0; sumB2 = 0;
+      for (let p = 0; p < n; p += step) { const i = p * 4; const l = rgbToLab(data[i] / 255, data[i + 1] / 255, data[i + 2] / 255); sumA += l[1]; sumB += l[2]; sumA2 += l[1] * l[1]; sumB2 += l[2] * l[2]; }
+    }
+    if (!cntT) { sumL = 0; sumL2 = 0; for (let p = 0; p < n; p += step) { const i = p * 4; const l = rgbToLab(data[i] / 255, data[i + 1] / 255, data[i + 2] / 255); sumL += l[0]; sumL2 += l[0] * l[0]; } }
+    const meanA = sumA / cc, meanB = sumB / cc, meanL = sumL / ct;
     return {
       cdf,
-      meanA, stdA: Math.sqrt(Math.max(0, sumA2 / cnt - meanA * meanA)),
-      meanB, stdB: Math.sqrt(Math.max(0, sumB2 / cnt - meanB * meanB)),
-      meanL, stdL: Math.sqrt(Math.max(0, sumL2 / cnt - meanL * meanL)),
+      meanA, stdA: Math.sqrt(Math.max(0, sumA2 / cc - meanA * meanA)),
+      meanB, stdB: Math.sqrt(Math.max(0, sumB2 / cc - meanB * meanB)),
+      meanL, stdL: Math.sqrt(Math.max(0, sumL2 / ct - meanL * meanL)),
+      sampled: cnt, toneSamples: ct, chromaSamples: cc,
     };
   }
 
@@ -96,7 +107,11 @@
     const mean = src.meanL + shift;
     for (let i = 0; i <= MN; i++) {
       const L = i / MN * 100;
-      map[i] = clamp(mean + (L - src.meanL) * k, 0, 100);
+      let y = mean + (L - src.meanL) * k;
+      y = clamp(y, 0, 112);
+      // 柔和的高光肩部：90 以下保持线性，90 以上以连续斜率 1 平滑滚降并渐近 100，避免高光断崖式硬裁切。
+      if (y > 90) y = 90 + 10 * (1 - Math.exp(-(y - 90) / 10));
+      map[i] = clamp(y, 0, 100);
     }
     return map;
   }
@@ -129,8 +144,14 @@
           const lab = rgbToLab(r, g, b);
           const L = lab[0], a = lab[1], bb = lab[2];
           const Lm = sampleToneMap(lMap, L);
-          const am = clamp(a + shiftA + (a - src.meanA) * (kA - 1), -95, 95);
-          const bm = clamp(bb + shiftB + (bb - src.meanB) * (kB - 1), -95, 95);
+          // 色度迁移的“中性保护”：白、灰、低彩度区域只接受很轻的风格染色，彩色区域才完整获得参考的色偏/饱和度。
+          // 高光（L>72）逐步收一点色度，模拟胶片高光染料变淡，避免亮部出现不自然的浓艳色块。
+          const chromaMag = Math.hypot(a, bb);
+          const neutralGain = 0.16 + 0.84 * clamp((chromaMag - 2) / 14, 0, 1);
+          const highRoll = 1 - 0.12 * clamp((L - 72) / 28, 0, 1);
+          const gain = neutralGain * highRoll;
+          const am = clamp(a + gain * (shiftA + (a - src.meanA) * (kA - 1)), -95, 95);
+          const bm = clamp(bb + gain * (shiftB + (bb - src.meanB) * (kB - 1)), -95, 95);
           const o = ((ri * N + gi) * N + bi) * 3;
           let c = labToRgb(Lm, a, bb);
           luma[o] = c[0]; luma[o + 1] = c[1]; luma[o + 2] = c[2];

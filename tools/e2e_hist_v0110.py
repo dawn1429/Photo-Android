@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Photo v0.19.2 专业直方图验收（桌面 Chrome 手机视口 + native-android）：
+"""Photo v0.20.0 专业直方图验收（桌面 Chrome 手机视口 + native-android）：
 - 1360×360 画布、256 档采样、Rec.709 亮度 L + R/G/B 四通道与图例；
 - 实际彩色像素分布、平均亮度/暗部溢出/高光溢出统计与无障碍标签；
 - 不同照片产生不同均值；纯黑/纯白合成图触发暗部/高光裁切警示；
@@ -66,11 +66,11 @@ try:
     cdp = CDP(page["webSocketDebuggerUrl"]); cdp.send("Page.enable"); cdp.send("Runtime.enable")
     cdp.send("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True, "screenWidth": 390, "screenHeight": 844})
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
-    stub = """Object.defineProperty(window,'XianyingAndroid',{configurable:true,value:{getServerInfo:function(){return JSON.stringify({apiBase:'http://127.0.0.1:8765',defaultBase:'http://127.0.0.1:8765',version:'0.19.2'});},openServerSettings:function(){},getIncomingImages:function(){return '[]';},ackIncomingImage:function(){},saveImageToGallery:function(n,m,b){return JSON.stringify({ok:true,name:n,bucket:'Pictures/Photo'});}}});"""
+    stub = """Object.defineProperty(window,'XianyingAndroid',{configurable:true,value:{getServerInfo:function(){return JSON.stringify({apiBase:'http://127.0.0.1:8765',defaultBase:'http://127.0.0.1:8765',version:'0.20.0'});},openServerSettings:function(){},getIncomingImages:function(){return '[]';},ackIncomingImage:function(){},saveImageToGallery:function(n,m,b){return JSON.stringify({ok:true,name:n,bucket:'Pictures/Photo'});}}});"""
     cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": stub})
     cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && !document.querySelector('#libGrid .tile.pending')", 30, "seed library")
-    assert cdp.js("XY.APP_VERSION") == "0.19.2", cdp.js("XY.APP_VERSION")
+    assert cdp.js("XY.APP_VERSION") == "0.20.0", cdp.js("XY.APP_VERSION")
 
     # 1) 第一张演示图：打开详情，检查专业直方图结构与真实绘制。
     cdp.js("document.querySelector('#libGrid .tile').click();true")
@@ -110,16 +110,18 @@ try:
     # 详情坞可上下滑动：直方图变大后下面信息仍可完整查看。
     sinfo = cdp.js("(()=>{const p=document.querySelector('.viewer-panel');return {sh:p.scrollHeight,ch:p.clientHeight,top:p.scrollTop}})()")
     assert sinfo["sh"] > sinfo["ch"] + 20 and sinfo["top"] == 0, sinfo
+    rail0 = cdp.js("(()=>{const r=document.getElementById('panelScrollRail'),t=document.getElementById('panelScrollThumb'),d=document.querySelector('.viewer-docked'),p=document.querySelector('.viewer-panel'),rr=r.getBoundingClientRect(),dr=d.getBoundingClientRect();return {show:r.classList.contains('show'),inside:rr.left>=dr.left&&rr.right<=dr.right-6&&rr.top>=dr.top&&rr.bottom<=dr.bottom-6,rightGap:dr.right-rr.right,railW:rr.width,thumbH:t.getBoundingClientRect().height,transform:t.style.transform,nativeHidden:getComputedStyle(p).scrollbarWidth==='none'}})()")
+    assert rail0["show"] and rail0["inside"] and rail0["nativeHidden"] and rail0["railW"] <= 5 and rail0["thumbH"] >= 24, rail0
     cdp.js("""(()=>{const t=document.querySelector('.hist-axis');const mk=(type,y,b)=>new PointerEvent(type,{bubbles:true,cancelable:true,pointerId:77,pointerType:'touch',isPrimary:true,button:0,buttons:b,clientX:195,clientY:y});t.dispatchEvent(mk('pointerdown',390,1));t.dispatchEvent(mk('pointermove',330,1));t.dispatchEvent(mk('pointermove',250,1));t.dispatchEvent(mk('pointermove',170,1));t.dispatchEvent(mk('pointerup',170,0));return true})()""")
     time.sleep(.18)
     sdown = cdp.js("(()=>{const p=document.querySelector('.viewer-panel');return {top:p.scrollTop,max:p.scrollHeight-p.clientHeight,transform:p.style.transform,exists:!!p,sbar:getComputedStyle(p).overflowY}})()")
     assert sdown["exists"] and sdown["top"] > 60 and sdown["transform"] == "" and sdown["sbar"] in ("auto", "scroll"), sdown
     cdp.js("(()=>{const p=document.querySelector('.viewer-panel');p.scrollTop=p.scrollHeight;return true})()"); time.sleep(.1)
-    bottom = cdp.js("(()=>{const p=document.querySelector('.viewer-panel'),note=document.querySelector('.sheet-gesture-tip'),pr=p.getBoundingClientRect(),nr=note?note.getBoundingClientRect():pr;return {top:p.scrollTop,max:p.scrollHeight-p.clientHeight,noteTop:nr.top,panelTop:pr.top,panelBottom:pr.bottom,noteVisible:!!note&&nr.top>=pr.top&&nr.bottom<=pr.bottom+1}})()")
-    assert bottom["noteVisible"] and bottom["top"] >= bottom["max"] - 1, bottom
+    bottom = cdp.js("(()=>{const p=document.querySelector('.viewer-panel'),note=document.querySelector('.sheet-gesture-tip'),pr=p.getBoundingClientRect(),nr=note?note.getBoundingClientRect():pr,rail=document.getElementById('panelScrollRail'),thumb=document.getElementById('panelScrollThumb'),rr=rail.getBoundingClientRect(),tr=thumb.getBoundingClientRect();return {top:p.scrollTop,max:p.scrollHeight-p.clientHeight,noteTop:nr.top,panelTop:pr.top,panelBottom:pr.bottom,noteVisible:!!note&&nr.top>=pr.top&&nr.bottom<=pr.bottom+1,atEnd:rail.classList.contains('at-end'),thumbBottom:tr.bottom,railBottom:rr.bottom,thumbInTrack:tr.bottom<=rr.bottom+.6&&tr.top>=rr.top-.6}})()")
+    assert bottom["noteVisible"] and bottom["top"] >= bottom["max"] - 1 and bottom["atEnd"] and bottom["thumbInTrack"], bottom
     cdp.shot("v0110-06-details-scrolled-bottom.png", .25)
     cdp.js("document.querySelector('.viewer-panel').scrollTop=0;true"); time.sleep(.08)
-    print(f"✓ 详情滚动：内容高 {sinfo['sh']}px／可视 {sinfo['ch']}px；上滑后 scrollTop={sdown['top']}（max {sdown['max']}），面板 transform 为空；滚到底部时来源/分组卡与收起提示完整进入可视区", flush=True)
+    print(f"✓ 详情滚动：内容高 {sinfo['sh']}px／可视 {sinfo['ch']}px；上滑后 scrollTop={sdown['top']}（max {sdown['max']}），面板 transform 为空；滚到底部时来源/分组卡与收起提示完整进入可视区。自绘轨道宽 {rail0['railW']}px、距面板右侧 {rail0['rightGap']:.1f}px 完全在内，系统滚动条已隐藏；滑块 {rail0['thumbH']:.0f}px 到底部到达轨道末端", flush=True)
     print(f"✓ 通道切换：RGB复合/红/绿/蓝/明度五模式；单通道独立纵轴，R模式仅红色像素 {channel_shots['r']['r']}、G模式仅绿色 {channel_shots['g']['g']}、B模式仅蓝色 {channel_shots['b']['b']}、L模式灰阶 {channel_shots['l']['w']}；顶满频档占比均 <8%", flush=True)
     print(f"✓ 专业直方图结构：1360×560 / 256档 / {s1['samples']} 采样；四通道图例；均值 {s1['meanText']}，暗部 {s1['lowText']}，高光 {s1['highText']}；画布彩色像素 {pix}", flush=True)
 
@@ -159,7 +161,7 @@ try:
     assert land["panel"] and land["card"] and land["card"]["bottom"] <= land["panel"]["bottom"] + 1 and land["cssHeight"] >= 60 and land["cssHeight"] <= 70, (land["card"], land["panel"], land["cssHeight"])
     cdp.shot("v0110-04-landscape-histogram.png", .3)
     print(f"✓ 横屏 844×390：直方图仍可读（画布高 {land['cssHeight']:.0f}px、卡片不超出详情坞）", flush=True)
-    print("PASS 6 checks · Photo v0.19.2 专业摄影直方图（PS 风格线性纵轴 + 五通道模式）", flush=True)
+    print("PASS 6 checks · Photo v0.20.0 专业摄影直方图（PS 风格线性纵轴 + 五通道模式）", flush=True)
 except Exception:
     import traceback; traceback.print_exc(); sys.exit(1)
 finally:

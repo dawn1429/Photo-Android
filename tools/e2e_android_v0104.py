@@ -66,26 +66,26 @@ try:
     cdp.send("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True, "screenWidth": 390, "screenHeight": 844})
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
     stub = """window.__incomingPending=[];window.__ackIds=[];Object.defineProperty(window,'XianyingAndroid',{configurable:true,value:{
-      getServerInfo:function(){return JSON.stringify({apiBase:'http://192.168.1.126:8765',defaultBase:'http://192.168.1.126:8765',version:'0.19.2'});},
+      getServerInfo:function(){return JSON.stringify({apiBase:'http://192.168.1.126:8765',defaultBase:'http://192.168.1.126:8765',version:'0.20.0'});},
       openServerSettings:function(){},getIncomingImages:function(){return JSON.stringify(window.__incomingPending);},
       ackIncomingImage:function(id){window.__ackIds.push(id);window.__incomingPending=window.__incomingPending.filter(function(x){return x.id!==id;});}
     }});"""
     cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": stub})
     cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     cdp.wait(IDLE % 9, 30, "seed library")
-    assert cdp.js("XY.APP_VERSION") == "0.19.2"
+    assert cdp.js("XY.APP_VERSION") == "0.20.0"
     style = cdp.js("(()=>{const s=getComputedStyle(document.querySelector('.search-bar')),a=getComputedStyle(document.querySelector('.ambient')),t=getComputedStyle(document.querySelector('.tile'));return {backdrop:s.backdropFilter||s.webkitBackdropFilter,shadow:s.boxShadow,anim:a.animationName,filter:a.filter,tileAnim:t.animationName,tileTransition:t.transitionDuration}})()")
     assert style["backdrop"] == "none" and style["shadow"] == "none" and style["anim"] == "glowBreath" and style["filter"] == "none" and style["tileAnim"] == "none" and float(style["tileTransition"].split(",")[0].rstrip("s")) >= .1, style
     print("✓ 轻量玻璃：native-android 生效；毛玻璃/阴影/持续光晕关闭，保留轻量按压/淡入过渡", flush=True)
 
-    # 1) 原生模式：片单缩放直接切列，不启动整网格 Web Animations FLIP。
+    # 1) v0.20.0：原生安卓也启用轻量片库 FLIP，只动画视口附近瓦片；不再整网格瞬切。
     cdp.js("window.__anims=0;const __origAnimate=Element.prototype.animate;Element.prototype.animate=function(){window.__anims++;return __origAnimate.apply(this,arguments)};true")
     cdp.js("document.querySelector('#libGrid').dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,ctrlKey:true,deltaY:-100,clientX:190,clientY:420}));true")
     cdp.wait("document.querySelector('#libGrid').dataset.cols==='2'", 4, "native zoom to 2 cols")
-    assert cdp.js("window.__anims") == 0
+    native_anims = cdp.js("window.__anims"); assert native_anims > 0 and native_anims <= 20, native_anims
     cdp.js("document.querySelector('#libGrid').dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,ctrlKey:true,deltaY:100,clientX:190,clientY:420}));true")
     cdp.wait("document.querySelector('#libGrid').dataset.cols==='3'", 4, "native zoom back")
-    print("✓ 安卓缩放：3→2→3 列即时完成，整网格 FLIP 动画调用数 0", flush=True)
+    print(f"✓ 安卓缩放：3→2→3 列轻量 FLIP，仅视口附近瓦片动画调用 {native_anims} 次（远小于整库）", flush=True)
 
     # DOM 变动计数：后续任何操作都不应销毁尚未需要替换的 .tile。
     cdp.js("""(()=>{window.__m={rm:0,add:0};new MutationObserver(ms=>{for(const m of ms){for(const n of m.removedNodes){if(n.nodeType!==1)continue;window.__m.rm+=(n.matches('.tile')?1:n.querySelectorAll('.tile').length)}for(const n of m.addedNodes){if(n.nodeType!==1)continue;window.__m.add+=(n.matches('.tile')?1:n.querySelectorAll('.tile').length)}}}).observe(document.body,{childList:true,subtree:true});})()""")
@@ -136,13 +136,13 @@ try:
     cdp.js("document.querySelector('.drawer-scrim')?.click();true"); time.sleep(.12)
     print("✓ 轻提示局部更新：校验提示出现时，底下片单网格与照片节点保持不变", flush=True)
 
-    # 5) 大图导入：3000×2000 JPEG → 原图 Blob + 720×480 缩略图；片单只解码缩略图；抽片加载全尺寸原图。
+    # 5) 大图导入：3000×2000 JPEG → 原图 Blob + 512×342 轻量缩略图；片单只解码缩略图；抽片加载全尺寸原图。
     cdp.js("""(()=>{const c=document.createElement('canvas');c.width=3000;c.height=2000;const x=c.getContext('2d');const g=x.createLinearGradient(0,0,3000,2000);g.addColorStop(0,'#19364f');g.addColorStop(.5,'#b97638');g.addColorStop(1,'#10222f');x.fillStyle=g;x.fillRect(0,0,3000,2000);for(let i=0;i<1600;i++){x.fillStyle='hsla('+((i*47)%360)+',60%,60%,.18)';x.beginPath();x.arc((i*173)%3000,(i*97)%2000,6+(i%37),0,6.3);x.fill()}window.__t0=performance.now();c.toBlob(b=>{const dt=new DataTransfer();dt.items.add(new File([b],'大图性能测试.jpg',{type:'image/jpeg'}));const inp=document.getElementById('fileInput');inp.files=dt.files;inp.dispatchEvent(new Event('change',{bubbles:true}));},'image/jpeg',.92)})()""")
     cdp.wait(IDLE % 10, 30, "large import rendered")
     cdp.wait("!!document.querySelector('.toast') && document.querySelector('.toast').innerText.includes('已添加 1 张')", 8, "import toast")
     t_import = cdp.js("Math.round(performance.now()-window.__t0)")
     grid_info = cdp.js("(()=>{const e=[...document.querySelectorAll('#libGrid .tile')].find(x=>x.dataset.title==='大图性能测试');const i=e.querySelector('img');return {src:i.getAttribute('src'),w:i.naturalWidth,h:i.naturalHeight}})()")
-    assert grid_info["src"].startswith("blob:") and [grid_info["w"], grid_info["h"]] == [720, 480], grid_info
+    assert grid_info["src"].startswith("blob:") and grid_info["w"] == 512 and 340 <= grid_info["h"] <= 343, grid_info
     rows = cdp.js(ROW_META); big = next((r for r in rows if r["title"] == "大图性能测试"), None)
     assert big and big["hasBlob"] and big["hasThumb"] and big["imageType"] == "undefined" and not big["hasLiteralData"], big
     assert big["thumbBytes"] < big["imageBytes"] * .25, big
@@ -162,7 +162,7 @@ try:
     # 6) 刷新重载：Blob 记录重新水合为 blob: URL，缩略图/原图/批注都在。
     cdp.send("Page.reload"); cdp.wait(IDLE % 10, 25, "library after reload")
     info2 = cdp.js("(()=>{const e=[...document.querySelectorAll('#libGrid .tile')].find(x=>x.dataset.title==='大图性能测试');const i=e.querySelector('img');return {src:i.getAttribute('src').slice(0,5),w:i.naturalWidth,h:i.naturalHeight}})()")
-    assert info2["src"] == "blob:" and info2["w"] == 720 and info2["h"] == 480, info2
+    assert info2["src"] == "blob:" and info2["w"] == 512 and 340 <= info2["h"] <= 343, info2
     cdp.js("[...document.querySelectorAll('#libGrid .tile')].find(x=>x.dataset.title==='大图性能测试').click();true")
     cdp.wait("!!document.getElementById('viewerPhoto') && document.getElementById('viewerPhoto').complete && document.getElementById('viewerPhoto').naturalWidth===2560", 15, "viewer optimized display after reload")
     cdp.js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));true")
@@ -212,12 +212,12 @@ try:
     assert cdp.js("window.XianyingBack() === true"); cdp.wait("!!document.getElementById('viewerView') && !document.querySelector('.viewer-docked')", 4, "migrated note closed by back")
     assert cdp.js("window.XianyingBack() === true"); cdp.wait(IDLE % 13, 8, "back after migration")
     migrated_tile = cdp.js("(()=>{const e=[...document.querySelectorAll('#libGrid .tile')].find(x=>x.dataset.title==='旧版Base64测试');const i=e.querySelector('img');return {src:i.getAttribute('src').slice(0,5),w:i.naturalWidth}})()")
-    assert migrated_tile["src"] == "blob:" and migrated_tile["w"] <= 720, migrated_tile
+    assert migrated_tile["src"] == "blob:" and migrated_tile["w"] <= 512, migrated_tile
     print(f"✓ 旧版迁移：Base64 记录自动转为 {migrate['imageBytes']} B Blob + {migrate['thumbBytes']} B 缩略图；批注/收藏保留，片单改走缩放后的 blob: 缩略图", flush=True)
     sw = (ROOT / "sw.js").read_text(encoding="utf-8")
-    assert "photo-shell-v0.19.2" in sw and "url.pathname.startsWith('/incoming/')" in sw and "startsWith('/api/')" in sw
+    assert "photo-shell-v0.20.0" in sw and "url.pathname.startsWith('/incoming/')" in sw and "startsWith('/api/')" in sw
     print("✓ 分享/拖放桥：2 张图以 Blob+缩略图入库并 ack；坏图也出队不阻塞；SW 明确跳过 /incoming 与 /api 缓存", flush=True)
-    print("PASS 10 checks · Photo Android v0.19.2 (desktop WebView bridge simulation)", flush=True)
+    print("PASS 10 checks · Photo Android v0.20.0 (desktop WebView bridge simulation)", flush=True)
 except Exception:
     import traceback; traceback.print_exc(); sys.exit(1)
 finally:

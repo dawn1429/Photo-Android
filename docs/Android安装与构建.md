@@ -1,18 +1,27 @@
-# Photo Android APK · 安装与构建（v0.19.2）
+# Photo Android APK · 安装与构建（v0.20.0）
 
-版本：`0.19.2`（versionCode `192`） · 包名：`com.xianying.darkroom` · 桌面名：**Photo（安卓版）**
+版本：`0.20.0`（versionCode `200`） · 包名：`com.xianying.darkroom` · 桌面名：**Photo（安卓版）**
 
-安装包：[`dist/Photo-v0.19.2-android.apk`](../dist/Photo-v0.18.0-android.apk)
+安装包：[`dist/Photo-v0.20.0-android.apk`](../dist/Photo-v0.18.0-android.apk)
 
-- 大小：1,318,366 字节（约 1.26 MB）
-- SHA-256：`A54FEE8686C58CE712D8F68B65795C38B3EAF30D571FA39DA1531D46BE0E88E4`
-- 校验文件：[`dist/Photo-v0.19.2-android.sha256`](../dist/Photo-v0.18.0-android.sha256)
+- 大小：1,322,666 字节（约 1.26 MB）
+- SHA-256：`EFD1EACB0CF5F888ECC26A672399515A3F6B8C7CCD7787D511A56816FCB213C7`
+- 校验文件：[`dist/Photo-v0.20.0-android.sha256`](../dist/Photo-v0.18.0-android.sha256)
 - 签名：本地发布密钥 RSA 2048，APK Signature Scheme v2 验签通过（证书 SHA-256 `77bcba1341ece454efa3a2d2ae8631eb67ac84a27bb13a88a66979f633d792da`，与旧版相同），`zipalign -c 4` 通过；可覆盖升级并保留数据
 - 系统要求：Android 8.0+（minSdk 26，targetSdk 34，compileSdk 35）
 - 构建：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\build_android.ps1 -Variant release`（便携 JDK17/Gradle 8.9/Android SDK 35）
 - 包内 `assets/www` 32 个资源与当前工作区逐个 SHA-256 一致
 
-## v0.19.2：推荐闪退修复 · 直方图零截顶 · 详情滚动 · 面板下滑关闭与顺滑动画
+## v0.20.0：内存/缓存优化 · 自然追色 · 面板内嵌滚动条 · 片库原生 FLIP 缩放
+
+- 缩略图512px、预览缓存4张、推荐硬上限48、离开释放图片、删除期满回收URL；追色预览约1280px小位图、导出延迟全尺寸解码。
+- 追色：抗边缘污染统计、高光胶片软肩、中性/高光色度保护；数值测试PASS4。
+- 详情面板自绘内嵌玻璃轨道/滑块；片库原生340ms GPU FLIP只动视口瓦片。
+- 19脚本全过；APK 1,322,666B SHA-256 `EFD1EACB0CF5F888ECC26A672399515A3F6B8C7CCD7787D511A56816FCB213C7`。详见 [`v0.20.0更新说明.md`](v0.20.0更新说明.md)。
+
+---
+
+v0.19.2 历史记录：推荐闪退修复 · 直方图零截顶 · 详情滚动 · 面板下滑关闭与顺滑动画
 
 - 原生 WebResourceResponse 中文 reasonPhrase 导致推荐页加载失败图片时崩溃 → ASCII 净化，真机复测稳定。
 - 直方图改为真实最大值/0.90 严格线性纵轴，90%峰值留白、绝不截平。

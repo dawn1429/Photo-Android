@@ -87,7 +87,7 @@ try:
     cdp.send("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True, "screenWidth": 390, "screenHeight": 844})
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5}); cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     wait_library()
-    assert js("XY.APP_VERSION") == "0.19.2"
+    assert js("XY.APP_VERSION") == "0.20.0"
     print("✓ v0.10.4 加载完成", flush=True)
 
     # 1) 原生 IME：先制造一个 2.2 秒后触发的吐司重绘，再在定时器到点前聚焦片库搜索并组合拼音。
@@ -126,9 +126,9 @@ try:
     js("document.getElementById('libGrid').dispatchEvent(new WheelEvent('wheel',{deltaY:120,ctrlKey:true,clientX:%s,clientY:%s,bubbles:true,cancelable:true}))" % (p["x"], p["y"]))
     cdp.wait(f"document.getElementById('libGrid').dataset.cols==='{int(c0)+1}'", 4, "first zoom")
     time.sleep(.12)
-    anims = js("[...document.querySelectorAll('#libGrid .tile')].flatMap(e=>e.getAnimations().map(a=>{const t=a.effect.getTiming();return {duration:t.duration,delay:t.delay,easing:t.easing}}).filter(x=>x.duration===460))")
-    assert anims and all(a["easing"] == "cubic-bezier(0.16, 1, 0.3, 1)" for a in anims), anims[:3]
-    assert max(a["delay"] for a in anims) > 0 and max(a["delay"] for a in anims) <= 64, anims[:3]
+    anims = js("[...document.querySelectorAll('#libGrid .tile')].flatMap(e=>e.getAnimations().map(a=>{const t=a.effect.getTiming();return {duration:t.duration,delay:t.delay,easing:t.easing}}).filter(x=>x.duration===340))")
+    assert anims and all(a["easing"] == "cubic-bezier(0.2, 0.86, 0.24, 1)" for a in anims), anims[:3]
+    assert max(a["delay"] for a in anims) > 0 and max(a["delay"] for a in anims) <= 42, anims[:3]
     cdp.shot("v101-03-zoom-midflight.png", settle=.02)
     # 动画中途再向外放一档（4→5 列）：应从当前视觉位置接续，节点不变，旧动画被取消，不叠加不闪回。
     js("(()=>{const g=document.getElementById('libGrid'),r=window.__zA.getBoundingClientRect();window.__zMid=r.top;g.dispatchEvent(new WheelEvent('wheel',{deltaY:120,ctrlKey:true,clientX:%s,clientY:%s,bubbles:true,cancelable:true}));})()" % (p["x"], p["y"]))
@@ -139,12 +139,12 @@ try:
     time.sleep(.65)
     z = js("(()=>{const g=document.getElementById('libGrid'),e=window.__zA,r=e.getBoundingClientRect();return {same:e===document.querySelector('#libGrid .tile[data-open=\"'+e.dataset.open+'\"]'),connected:e.isConnected,dy:(r.top+r.height*.02)-%s,cols:g.dataset.cols}})()" % p["y"])
     assert z["connected"] and z["same"] and z["cols"] == str(int(c0)+2) and abs(z["dy"]) < 2.2, z
-    print(f"✓ 缩放动画：460ms 长尾缓动 + 0~64ms 涟漪延迟；连续两档中途接续位移 {jump:.1f}px，最终锚点偏差 {z['dy']:.2f}px", flush=True)
+    print(f"✓ 缩放动画：340ms 轻量 GPU FLIP 缓动 + 0~42ms 涟漪延迟；连续两档中途接续位移 {jump:.1f}px，最终锚点偏差 {z['dy']:.2f}px", flush=True)
     time.sleep(.2)
     js("(()=>{const g=document.getElementById('libGrid');for(let i=0;i<2;i++)g.dispatchEvent(new WheelEvent('wheel',{deltaY:-120,ctrlKey:true,clientX:195,clientY:300,bubbles:true,cancelable:true}));})()")
     cdp.wait(f"document.getElementById('libGrid').dataset.cols==='{c0}'", 4, "restore columns")
 
-    # 3) v0.19.2 连续色相条：实际计算的整套背景渐变随色相连续变化。
+    # 3) v0.20.0 连续色相条：实际计算的整套背景渐变随色相连续变化。
     open_home('appearance')
     looks = {}
     for h in [0, 32, 152, 210, 280, 330]:
@@ -161,7 +161,7 @@ try:
     # 4) 推荐页：首屏「＋ 自定义图源」入口；右滑打开同一个侧栏；点抽屉分类后切回片库并保留筛选。
     click('[data-tab="discover"]', .4)
     cdp.wait("!!document.querySelector('#discoverView')", 5, "discover view")
-    # v0.19.2：推荐页只留搜索框，不再有片源条和「＋ 自定义图源」胶囊；搜索默认整合主页里开启的全部图源
+    # v0.20.0：推荐页只留搜索框，不再有片源条和「＋ 自定义图源」胶囊；搜索默认整合主页里开启的全部图源
     assert js("!document.querySelector('#sourceStrip') && !document.querySelector('.source-chip') && document.querySelectorAll('.disc-search').length===1"), "推荐页应只有默认搜索"
     assert js("getComputedStyle(document.querySelector('.disc-scroll')).touchAction") == "pan-y"
     cdp.shot("v101-05-discover-no-source-strip.png", settle=.25)

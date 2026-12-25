@@ -300,13 +300,17 @@ html.native-android .viewer-unsupported{background:#111f2d;border-color:rgba(var
 }
 @media (prefers-reduced-motion:reduce){.hist-tab{transition:none!important}}
 
-/* v0.19.1：详情面板可上下拖动滚动；仅滚动条变细不抢内容宽度。 */
-.viewer-docked .info-sheet{scrollbar-width:thin;scrollbar-color:rgba(var(--tint),.42) transparent;overscroll-behavior:contain}
-.viewer-docked .info-sheet::-webkit-scrollbar{width:4px}
-.viewer-docked .info-sheet::-webkit-scrollbar-track{background:transparent}
-.viewer-docked .info-sheet::-webkit-scrollbar-thumb{background:rgba(var(--tint),.38);border-radius:2px}
+/* v0.20.0：系统滚动条在 WebView 里可能贴到圆角面板外侧；完全隐藏系统条，改用面板内部自绘玻璃轨道与滑块。 */
+.viewer-docked .info-sheet{scrollbar-width:none!important;scrollbar-color:transparent transparent!important;overscroll-behavior:contain}
+.viewer-docked .info-sheet::-webkit-scrollbar{width:0!important;height:0!important;display:none!important;background:transparent!important}
+.viewer-docked .info-sheet::-webkit-scrollbar-track,.viewer-docked .info-sheet::-webkit-scrollbar-thumb{background:transparent!important;border:0!important}
+.panel-scroll-rail{position:absolute;right:9px;top:56px;bottom:22px;width:4px;border-radius:999px;pointer-events:none;z-index:4;opacity:0;transition:opacity .22s ease;background:rgba(255,255,255,.065);box-shadow:inset 0 0 0 1px rgba(var(--tint),.10)}
+.panel-scroll-rail.show{opacity:1}
+#panelScrollThumb{display:block;position:absolute;left:0;top:0;width:100%;height:0;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.86) 0%,rgba(var(--tint),.82) 55%,rgba(var(--tint),.58) 100%);box-shadow:0 0 7px rgba(var(--tint),.42);transition:height .08s linear,transform .06s linear}
+.panel-scroll-rail.at-end #panelScrollThumb{background:linear-gradient(180deg,#ffffff 0%,rgba(255,255,255,.74) 55%,rgba(var(--tint),.72) 100%)}
+@media (prefers-reduced-motion:reduce){.panel-scroll-rail,.panel-scroll-rail #panelScrollThumb{transition:none}}
 
-/* v0.19.2：详情/批注面板轻量顺滑出入场。仅做 translate3d，不再对含滚动内容的整块面板做 scale/opacity 重栅格化。 */
+/* v0.20.0：详情/批注面板轻量顺滑出入场。仅做 translate3d，不再对含滚动内容的整块面板做 scale/opacity 重栅格化。 */
 .viewer-docked .viewer-panel{animation:viewerPanelUpSoft .3s cubic-bezier(.2,.8,.2,1) both;will-change:transform;backface-visibility:hidden}
 @keyframes viewerPanelUpSoft{from{transform:translate3d(0,34px,0)}to{transform:translate3d(0,0,0)}}
 .viewer-view.panel-closing .viewer-docked .viewer-panel{animation:viewerPanelDownSoft .22s cubic-bezier(.32,0,.67,1) both!important;will-change:transform;opacity:1!important}
@@ -317,3 +321,6 @@ html.native-android .phone .viewer-view .viewer-stage{transition:none!important}
 html.native-android .phone .viewer-view.has-panel .viewer-stage,
 html.native-android .phone .viewer-view.panel-closing .viewer-stage{animation:none!important;transition:none!important}
 html.native-android .phone.viewer-panel-open .ambient{animation:none!important;transition:none!important}
+
+/* v0.20.0：片库缩放期间暂停每张瓦片的边框/阴影 CSS 过渡，只保留 WAAPI GPU translate/scale FLIP，避免双重动画抢帧。 */
+#libGrid.zooming .tile,#libGrid.zooming .tile img{transition:none!important}

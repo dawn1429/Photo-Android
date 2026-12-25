@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Photo v0.19.2 详情/批注面板专项：上下滑动、下滑关闭、安卓顺滑动画。"""
+"""Photo v0.20.0 详情/批注面板专项：上下滑动、下滑关闭、安卓顺滑动画。"""
 import json, shutil, subprocess, sys, time, urllib.request
 from pathlib import Path
 import websocket
@@ -41,8 +41,8 @@ try:
             if page:break
         except Exception: time.sleep(.2)
     cdp=CDP(page['webSocketDebuggerUrl']); cdp.send('Page.enable'); cdp.send('Runtime.enable'); cdp.send('Emulation.setDeviceMetricsOverride',{'width':390,'height':844,'deviceScaleFactor':2,'mobile':True,'screenWidth':390,'screenHeight':844}); cdp.send('Emulation.setTouchEmulationEnabled',{'enabled':True,'maxTouchPoints':5})
-    cdp.send('Page.addScriptToEvaluateOnNewDocument',{'source':"Object.defineProperty(window,'XianyingAndroid',{configurable:true,value:{getServerInfo:function(){return JSON.stringify({apiBase:'http://192.168.1.126:8765',version:'0.19.2'});},openServerSettings:function(){},getGalleryImageStatus:function(){return JSON.stringify({ok:true,exists:false});},httpGetText:function(){}}});"}); cdp.send('Page.navigate',{'url':BASE}); cdp.send('Page.bringToFront')
-    cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && !document.querySelector('#libGrid .tile.pending')",25,'library'); assert cdp.js('XY.APP_VERSION')=='0.19.2'
+    cdp.send('Page.addScriptToEvaluateOnNewDocument',{'source':"Object.defineProperty(window,'XianyingAndroid',{configurable:true,value:{getServerInfo:function(){return JSON.stringify({apiBase:'http://192.168.1.126:8765',version:'0.20.0'});},openServerSettings:function(){},getGalleryImageStatus:function(){return JSON.stringify({ok:true,exists:false});},httpGetText:function(){}}});"}); cdp.send('Page.navigate',{'url':BASE}); cdp.send('Page.bringToFront')
+    cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && !document.querySelector('#libGrid .tile.pending')",25,'library'); assert cdp.js('XY.APP_VERSION')=='0.20.0'
     cdp.js("document.querySelector('#libGrid .tile').click();true"); cdp.wait("!!document.getElementById('viewerPhoto') && viewerPhoto.complete",8,'viewer')
     # 打开详情并检查 GPU 动画样式
     cdp.js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));true"); cdp.wait("!!document.querySelector('.viewer-docked .info-sheet')",5,'info open')
@@ -81,7 +81,7 @@ try:
     assert nclose['closing'] and nclose['dragClass'] and 'transform' in nclose['transition'] and nclose['panelAnim']=='none' and nclose['stageAnim']=='none', nclose
     cdp.wait("!document.querySelector('.viewer-docked')",4,'note down closed')
     print("✓ 批注面板：同样使用 viewerPanelUpSoft 位移入场/暂停背景呼吸，从面板任意非按钮区域下拉 125px 即跟手关闭", flush=True)
-    print("PASS 4 checks · Photo v0.19.2 详情与批注面板滑动/顺滑动画", flush=True)
+    print("PASS 4 checks · Photo v0.20.0 详情与批注面板滑动/顺滑动画", flush=True)
 finally:
     try:
         if cdp: cdp.send('Browser.close')

@@ -66,7 +66,7 @@ try:
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
     cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && !document.querySelector('#libGrid .tile.pending')", 30, "seed library")
-    assert cdp.js("XY.APP_VERSION") == "0.19.2", cdp.js("XY.APP_VERSION")
+    assert cdp.js("XY.APP_VERSION") == "0.20.0", cdp.js("XY.APP_VERSION")
     fmts = cdp.js("XY.Media.FORMATS.map(f=>[f.id,!!f.raw,f.exts.join('/')])")
     raw_ids = [f[0] for f in fmts if f[1]]
     assert raw_ids == ["dng", "cr2", "cr3", "nef", "arw", "orf", "raf", "rw2"], raw_ids
@@ -79,17 +79,17 @@ try:
     assert cdp.js("window.__dngFile.size") == 25191896
     cdp.js("""(()=>{const dt=new DataTransfer();dt.items.add(window.__dngFile);const inp=document.getElementById('fileInput');inp.files=dt.files;window.__dngT0=performance.now();inp.dispatchEvent(new Event('change',{bubbles:true}));return true})()""")
     cdp.wait("document.querySelectorAll('#libGrid .tile').length===10 && !!document.querySelector('#libGrid .tile.pending')", 4, "DNG placeholder immediate")
-    cdp.wait("(()=>{const e=[...document.querySelectorAll('#libGrid .tile')].find(x=>x.dataset.title==='vivo真机样张');if(!e||e.classList.contains('pending'))return false;const i=e.querySelector('img');return i&&i.complete&&i.naturalWidth===720})()", 90, "vivo DNG rendered thumbnail")
+    cdp.wait("(()=>{const e=[...document.querySelectorAll('#libGrid .tile')].find(x=>x.dataset.title==='vivo真机样张');if(!e||e.classList.contains('pending'))return false;const i=e.querySelector('img');return i&&i.complete&&i.naturalWidth===512})()", 90, "vivo DNG rendered thumbnail 512")
     t_thumb = cdp.js("Math.round(performance.now()-window.__dngT0)")
     grid_dims = cdp.js("(()=>{const e=[...document.querySelectorAll('#libGrid .tile')].find(x=>x.dataset.title==='vivo真机样张');const i=e.querySelector('img');return {w:i.naturalWidth,h:i.naturalHeight,src:i.src.slice(0,5)}})()")
-    assert grid_dims["w"] == 720 and 538 <= grid_dims["h"] <= 540 and grid_dims["src"] == "blob:", grid_dims
+    assert grid_dims["w"] == 512 and 382 <= grid_dims["h"] <= 384 and grid_dims["src"] == "blob:", grid_dims
     rows = None
     for _ in range(160):
         rows = cdp.js(ROW_META); dng = next((r for r in rows if r["title"] == "vivo真机样张"), None)
         if dng and dng["hasDisplay"]: break
         time.sleep(.15)
     assert dng and dng["imageBytes"] == 25191896 and dng["hasThumb"] and dng["hasDisplay"] and dng["mediaError"] == "", dng
-    print(f"✓ 真实 vivo DNG：立即占位；{t_thumb} ms 生成 720×{grid_dims['h']} 缩略图；原 DNG {dng['imageBytes']}B 原样保留，缩略图 {dng['thumbBytes']}B、显示图 {dng['displayBytes']}B", flush=True)
+    print(f"✓ 真实 vivo DNG：立即占位；{t_thumb} ms 生成 512×{grid_dims['h']} 轻量缩略图（v0.20 省内存）；原 DNG {dng['imageBytes']}B 原样保留，缩略图 {dng['thumbBytes']}B、显示图 {dng['displayBytes']}B", flush=True)
     cdp.js("[...document.querySelectorAll('#libGrid .tile')].find(x=>x.dataset.title==='vivo真机样张').click();true")
     cdp.wait("!!document.getElementById('viewerPhoto') && !document.getElementById('viewerPhoto').hidden && viewerPhoto.complete && viewerPhoto.naturalWidth===2040 && viewerPhoto.naturalHeight===1528", 15, "vivo DNG display in viewer")
     assert cdp.js("document.querySelector('.viewer-count').innerText") == "010 / 010"
@@ -100,9 +100,9 @@ try:
     # 2) 通用 RAW（CR2/CR3/NEF/ARW/ORF/RAF/RW2）：从容器提取内嵌 JPEG 预览。
     cdp.js("""(async()=>{const jpg=new Uint8Array(await (await fetch('tests/fixtures/formats/sample.jpg')).arrayBuffer());const dummy=new Uint8Array(96);dummy.set([0x49,0x49,0x2a,0x00,0x08,0,0,0]);const raw=new Uint8Array(dummy.length+jpg.length+32);raw.set(dummy,0);raw.set(jpg,dummy.length);window.__cr2File=new File([raw],'通用相机预览.CR2',{type:'image/x-canon-cr2'});return raw.length})()""")
     cdp.js("""(()=>{const dt=new DataTransfer();dt.items.add(window.__cr2File);const inp=document.getElementById('fileInput');inp.files=dt.files;inp.dispatchEvent(new Event('change',{bubbles:true}));return true})()""")
-    cdp.wait("(()=>{const e=[...document.querySelectorAll('#libGrid .tile')].find(x=>x.dataset.title==='通用相机预览');if(!e||e.classList.contains('pending'))return false;const i=e.querySelector('img');return i&&i.complete&&i.naturalWidth===720})()", 25, "CR2 embedded JPEG thumbnail")
+    cdp.wait("(()=>{const e=[...document.querySelectorAll('#libGrid .tile')].find(x=>x.dataset.title==='通用相机预览');if(!e||e.classList.contains('pending'))return false;const i=e.querySelector('img');return i&&i.complete&&i.naturalWidth===512})()", 25, "CR2 embedded JPEG thumbnail 512")
     cr2_grid = cdp.js("(()=>{const e=[...document.querySelectorAll('#libGrid .tile')].find(x=>x.dataset.title==='通用相机预览');const i=e.querySelector('img');return {w:i.naturalWidth,h:i.naturalHeight}})()")
-    assert cr2_grid["w"] == 720 and 480 <= cr2_grid["h"] <= 481, cr2_grid
+    assert cr2_grid["w"] == 512 and 340 <= cr2_grid["h"] <= 342, cr2_grid
     rows = None
     for _ in range(80):
         rows = cdp.js(ROW_META); cr2 = next((r for r in rows if r["title"] == "通用相机预览"), None)
@@ -112,8 +112,8 @@ try:
     cdp.js("[...document.querySelectorAll('#libGrid .tile')].find(x=>x.dataset.title==='通用相机预览').click();true")
     cdp.wait("!!document.getElementById('viewerPhoto') && !document.getElementById('viewerPhoto').hidden && viewerPhoto.complete && viewerPhoto.naturalWidth===1200 && Math.abs(viewerPhoto.naturalHeight-800)<=1", 12, "CR2 preview in viewer")
     cdp.shot("v0107-02-raw-embedded-preview.png", .2)
-    print(f"✓ 通用 RAW 内嵌 JPEG：CR2 容器提取 1200×800 相机预览 → 片单 720×480、抽片 1200×800 正常显示（CR3/NEF/ARW/ORF/RAF/RW2 共用此路径）", flush=True)
-    print("PASS 4 checks · Photo v0.19.2 RAW 支持", flush=True)
+    print(f"✓ 通用 RAW 内嵌 JPEG：CR2 容器提取 1200×800 相机预览 → 片单轻量缩略图 512×{cr2_grid['h']}、抽片 1200×800 正常显示（CR3/NEF/ARW/ORF/RAF/RW2 共用此路径）", flush=True)
+    print("PASS 4 checks · Photo v0.20.0 RAW 支持", flush=True)
 except Exception:
     import traceback; traceback.print_exc(); sys.exit(1)
 finally:

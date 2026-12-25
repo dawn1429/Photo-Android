@@ -130,8 +130,10 @@
       const meta = info.extmetadata || {}; const mime = String(info.mime || '').toLowerCase(); let thumb = info.thumburl;
       if (!['image/jpeg', 'image/png', 'image/webp'].includes(mime) || typeof thumb !== 'string' || !thumb.includes('/thumb/')) continue;
       thumb = thumb.split('?')[0].replace('https://thumb.wikimedia.org/', 'https://upload.wikimedia.org/');
+      // 卡片封面仅需手机 2x 网格宽度：用 640px 版本，打开抽片仍用 1280px 版本，封面解码位图内存降为约 1/4。
+      const cardThumb = thumb.includes('/1280px-') ? thumb.replace('/1280px-', '/640px-') : thumb;
       const title = stripTags((meta.ObjectName || {}).value || p.title || ''); const artist = stripTags((meta.Artist || {}).value || ''); const lic = stripTags((meta.LicenseShortName || {}).value || '自由许可 · 见原作');
-      out.push(makeItem('wikimedia', title, thumb, thumb, artist, info.descriptionurl || '', lic, stripTags((meta.ImageDescription || {}).value || ''), '', true, ['Wikimedia']));
+      out.push(makeItem('wikimedia', title, cardThumb, thumb, artist, info.descriptionurl || '', lic, stripTags((meta.ImageDescription || {}).value || ''), '', true, ['Wikimedia']));
     }
     return out;
   }
@@ -170,7 +172,7 @@
       if (!/^https?:\/\//i.test(thumb) || !/^https?:\/\//i.test(full) || seen.has(full)) continue;
       seen.add(full); const link = r.link || r.dspurl || full; const host = hostOf(link) || r.site || hostOf(full);
       out.push(makeItem(sourceId, r.title || r.litetitle || '推荐摄影图片', thumb, full, r.site || host || '360图片', link, '公开图片索引 · 许可见原站', r.title || r.litetitle || '', host, false, [host, '360图片']));
-      if (out.length >= 24) break;
+      if (out.length >= 18) break;
     }
     return out;
   }
@@ -181,7 +183,7 @@
     const res = await nativeText(u, { signal: signal, timeout: 11000, headers: { Referer: 'https://www.bing.com/images/search?q=' + encodeURIComponent(q), Accept: 'text/html,application/xhtml+xml,*/*;q=0.8' } });
     const text = String(res.body || ''), out = [], seen = new Set();
     const re = /<a[^>]+class="iusc"[^>]+m="([^"]+)"/g; let m;
-    while ((m = re.exec(text)) && out.length < 24) {
+    while ((m = re.exec(text)) && out.length < 18) {
       let obj; try { obj = JSON.parse(decodeHtml(m[1])); } catch (_) { continue; }
       const murl = obj.murl || ''; let turl = obj.turl || ''; const purl = obj.purl || '', title = obj.t || '';
       if (!/^https?:\/\//i.test(murl) || seen.has(murl)) continue; if (/\.(mp4|webm|gif)(\?|$)/i.test(murl)) continue;

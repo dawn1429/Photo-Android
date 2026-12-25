@@ -1,4 +1,4 @@
-/* Photo v0.19.2 · 调色（第四个主界面）Shadow DOM 宿主
+/* Photo v0.20.0 · 调色（第四个主界面）Shadow DOM 宿主
    调色界面本体在 #tingeLayer 的 Shadow DOM 里（css/tinge.css + js/tinge-shell.js + js/tinge-app.js），
    样式与 Photo 完全隔离；宿主由 js/tinge-app.js 对齐到 #app 主框（底栏以上区域），
    颜色变量从 #app 复制，随界面主色一致。 */

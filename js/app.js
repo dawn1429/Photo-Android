@@ -1,4 +1,4 @@
-/* Photo v0.19.2 · 四界面（片库 / 抽片 / 推荐 / 调色）液态玻璃 / 自定义图源 / 原位搜索与缩放 / 推荐图自动导入 / 安卓性能模式、邻图预加载、丝滑弹层、不支持格式降级与分享拖放（原生 JS） */
+/* Photo v0.20.0 · 四界面（片库 / 抽片 / 推荐 / 调色）液态玻璃 / 自定义图源 / 原位搜索与缩放 / 推荐图自动导入 / 安卓性能模式、邻图预加载、丝滑弹层、不支持格式降级与分享拖放（原生 JS） */
 (function () {
   'use strict';
   const XY = window.XY;
@@ -56,6 +56,7 @@
   let libComposing = false;
   let libRenderPending = false;
   let libTileAnims = [];
+  let libZoomSettleTimer = 0;
   const libPointers = new Map();
   let pinchStart = 0, pinchArmed = false;
   let libSwipe = null, handleDrag = null;
@@ -71,15 +72,17 @@
   const thumbQueue = [], displayQueue = [];
   const thumbQueued = new Set(), displayQueued = new Set();
   let thumbBusy = false, displayBusy = false;
-  // 抽片邻图预览缓存：当前 ±2 张，返回的推荐图先压到 2560px Blob URL 再解码预热。
+  // 抽片邻图预览缓存：当前/下一张/前一张/下下张最多 4 张；返回的推荐图先压到 2560px Blob URL 再解码预热。
   const viewerPreviews = new Map();
-  const VIEWER_PREVIEW_LIMIT = 7;
+  const VIEWER_PREVIEW_LIMIT = 4;
   let viewerWarming = 0;
   let closingTimer = 0;
   let viewerSwapAnim = null;
   let drawerCloseTimer = 0;
   let saveLocalBusy = false;
   let lastRenderedTab = '';
+  let undoReleaseTimer = 0;
+  const DISCOVER_MAX = 48;
   function autoLibraryZoom() { return (window.innerWidth > window.innerHeight && window.innerHeight <= 520) ? 5 : 3; }
   let autoZoomBase = autoLibraryZoom();
   function syncOrientationLayout() {
@@ -434,7 +437,7 @@
         '<button type="button" class="group-tool" data-group-delete="' + esc(g.id) + '" aria-label="删除分组 ' + esc(g.name) + '">' + icon('trash') + '</button></div>';
     }).join('');
     return '<div class="scrim drawer-scrim" data-action="closeDrawer"></div><aside class="drawer" id="drawer" aria-label="侧边栏">' +
-      '<div class="drawer-brand"><div class="brand-orb"><img class="brand-logo" src="icons/icon.svg?v=0.19.2" alt="Photo 标志"></div><div><h2>Photo</h2><small>PHOTO · PRISM DARKROOM</small></div></div>' +
+      '<div class="drawer-brand"><div class="brand-orb"><img class="brand-logo" src="icons/icon.svg?v=0.20.0" alt="Photo 标志"></div><div><h2>Photo</h2><small>PHOTO · PRISM DARKROOM</small></div></div>' +
       '<button type="button" class="solid-btn import-primary" data-action="import">' + icon('plus') + '导入照片</button>' +
       '<p class="drawer-privacy">' + icon('lock') + '只读取你选中的照片 · 仅保存在本机</p>' +
       '<div class="drawer-rule"></div><nav class="cat-list drawer-scroll collection-list"><div class="collection-head"><span class="drawer-label">分类与分组</span><button type="button" class="group-new-btn" data-action="groupNew">' + icon('plus') + '新建分组</button></div>' + rows +
@@ -573,7 +576,8 @@
       '<div class="hist-stats"><span><i class="hs-dot lum"></i>平均亮度 <b id="histMean">--</b></span><span><i class="hs-dot low"></i>暗部溢出 <b id="histShadowStat">--</b></span><span><i class="hs-dot high"></i>高光溢出 <b id="histHighlightStat">--</b></span></div></div>';
     return '<div class="viewer-docked" data-dock="info"><section class="sheet viewer-panel info-sheet" role="region" aria-label="详细信息"><div class="sheet-handle"></div>' +
       '<div class="sheet-head info-head"><div style="min-width:0"><div class="eyebrow">DETAILS · 详细信息</div></div><button type="button" class="sheet-close" data-action="closeSheet" aria-label="关闭详情">' + icon('x') + '</button></div>' +
-      hist + '<div class="info-card">' + rows + '</div>' + tip + '<div class="sheet-gesture-tip">' + icon('arrow-down') + '<span>下滑或点右上角收起</span></div></section></div>';
+      hist + '<div class="info-card">' + rows + '</div>' + tip + '<div class="sheet-gesture-tip">' + icon('arrow-down') + '<span>下滑或点右上角收起</span></div></section>' +
+      '<div class="panel-scroll-rail" id="panelScrollRail" aria-hidden="true"><i id="panelScrollThumb"></i></div></div>';
   }
 
   function renderNoteSheet(item, inLib) {
@@ -775,12 +779,17 @@
       for (let n = 2; n <= 5; n++) grid.classList.toggle('cols-' + n, n === next);
       grid.dataset.cols = String(next);
     };
-    // 安卓壳用静态轻量玻璃，不跑整网格 FLIP；切列直接落到最终布局，避免 GPU 同时动画几十张大图。
-    if (reduce || document.documentElement.classList.contains('native-android')) { apply(); return true; }
+    if (reduce) { apply(); return true; }
     const gr = grid.getBoundingClientRect();
     const ax = clientPoint ? clientPoint.x : gr.left + gr.width / 2;
     const ay = clientPoint ? clientPoint.y : gr.top + Math.min(gr.height * .4, 260);
-    const first = Array.from(grid.querySelectorAll('.tile')).map((el) => ({ el, r: el.getBoundingClientRect() }));
+    // FLIP 只采集视口附近（含一屏缓冲）的瓦片；远端瓦片在屏外直接落到新布局，不白白创建几十个 WAAPI 动画/合成层。
+    const first = [];
+    grid.querySelectorAll('.tile').forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.bottom < gr.top - 120 || r.top > gr.bottom + 120) return;
+      first.push({ el, r });
+    });
     let anchor = null, best = Infinity;
     first.forEach((f) => {
       if (f.r.right < gr.left || f.r.left > gr.right || f.r.bottom < gr.top || f.r.top > gr.bottom) return;
@@ -796,6 +805,8 @@
     // 这样新动画从眼前的位置接着走，而不是从旧动画终点或中间值跳过去。
     libTileAnims.forEach((a) => { try { a.cancel(); } catch (_) { /* noop */ } });
     libTileAnims = [];
+    grid.classList.add('zooming');
+    if (libZoomSettleTimer) clearTimeout(libZoomSettleTimer);
     apply();
     const afterRects = new Map();
     first.forEach((f) => {
@@ -818,20 +829,36 @@
       const dx = f.r.left - nr.left, dy = f.r.top - nr.top;
       const sx = f.r.width / Math.max(1, nr.width), sy = f.r.height / Math.max(1, nr.height);
       if (Math.abs(dx) < .5 && Math.abs(dy) < .5 && Math.abs(sx - 1) < .015 && Math.abs(sy - 1) < .015) return;
-      const radius = getComputedStyle(f.el).borderRadius;
-      // 离手指越近的缩略图先动，形成很轻的涟漪；用出一条长尾的缓动，不做过冲，避免头晕。
+      // 离手指越近的缩略图先动，形成很轻的涟漪；只动 transform（GPU），不逐卡做 opacity/圆角/阴影重栅格化。
       const cx = f.r.left + f.r.width / 2, cy = f.r.top + f.r.height / 2;
-      const delay = Math.min(64, Math.round(Math.hypot(cx - ax, cy - ay) / 6 + (i % 3) * 6));
+      const delay = Math.min(42, Math.round(Math.hypot(cx - ax, cy - ay) / 8 + (i % 3) * 4));
       const anim = f.el.animate([
-        { transform: 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px) scale(' + sx.toFixed(3) + ',' + sy.toFixed(3) + ')', opacity: .72, borderRadius: radius },
-        { transform: 'none', opacity: 1, borderRadius: radius },
-      ], { duration: 460, delay, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });
+        { transform: 'translate3d(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px,0) scale(' + sx.toFixed(3) + ',' + sy.toFixed(3) + ')' },
+        { transform: 'translate3d(0,0,0) scale(1,1)' },
+      ], { duration: 340, delay, easing: 'cubic-bezier(.2,.86,.24,1)', fill: 'backwards' });
       libTileAnims.push(anim);
+      anim.finished.then(() => { const at = libTileAnims.indexOf(anim); if (at >= 0) libTileAnims.splice(at, 1); }).catch(() => { /* cancelled by next pinch */ });
     });
+    libZoomSettleTimer = setTimeout(() => { grid.classList.remove('zooming'); libZoomSettleTimer = 0; }, 420);
     S.ui.zoom = next;
     return true;
   }
 
+  function syncPanelScrollbar() {
+    const panel = document.querySelector('.viewer-panel.info-sheet');
+    const rail = document.getElementById('panelScrollRail');
+    const thumb = document.getElementById('panelScrollThumb');
+    if (!panel || !rail || !thumb) return;
+    const max = panel.scrollHeight - panel.clientHeight;
+    if (max <= 2 || panel.clientHeight <= 0) { rail.classList.remove('show'); thumb.style.height = '0px'; return; }
+    const trackH = rail.clientHeight;
+    const h = Math.max(26, Math.min(trackH, trackH * panel.clientHeight / panel.scrollHeight));
+    const y = (trackH - h) * Math.max(0, Math.min(1, panel.scrollTop / max));
+    rail.classList.add('show');
+    rail.classList.toggle('at-end', panel.scrollTop >= max - 1);
+    thumb.style.height = h.toFixed(1) + 'px';
+    thumb.style.transform = 'translate3d(0,' + y.toFixed(1) + 'px,0)';
+  }
   function renderApp(preserveFocus) {
     // 中文输入法拼写、候选窗与片库搜索框共用同一节点：输入框聚焦期间任何异步重绘都先挂起，
     // 否则推荐加载完成/吐司定时器一到点就会把正在组合的拼音整段销毁。失焦后再补画。
@@ -894,6 +921,7 @@
         // 等详情面板入场动画完成后再做 768px 采样与 256 档重绘，避免在首帧同时做重计算导致卡顿。
         clearTimeout(histDrawTimer);
         histDrawTimer = setTimeout(() => { if (S.ui.tab === 'viewer' && S.ui.viewer.sheet === 'info') drawHistogram(); }, 340);
+        requestAnimationFrame(syncPanelScrollbar);
       }
     }
     if (S.ui.select.active && S.ui.select.source === 'library') scheduleGalleryProbe();
@@ -956,6 +984,13 @@
     }
   }
 
+  function releaseMediaImages(selector) {
+    document.querySelectorAll(selector).forEach((img) => {
+      try { img.removeAttribute('data-fallback'); img.removeAttribute('src'); img.removeAttribute('srcset'); } catch (_) { /* noop */ }
+    });
+  }
+  function releaseDiscoverMedia() { releaseMediaImages('#discoverView .rec-card img'); }
+  function releaseGridMedia() { releaseMediaImages('#libGrid .tile img'); }
   function initViewerFromLibrary() {
     const ids = filteredLibrary().map((x) => x.id);
     let idx = 0;
@@ -967,6 +1002,9 @@
     // 已在调色页时再点底栏「调色」：把收起的调色面板重新展开（查看大图 → 回到编辑）
     if (tab === 'tinge' && S.ui.tab === 'tinge') { if (window.Tinge && typeof window.Tinge.expand === 'function') window.Tinge.expand(); return; }
     const prev = S.ui.tab;
+    // 离开大图网格前释放旧卡片上的解码位图；返回时从本地 Blob URL 快速重绘，不增加持久数据。
+    if (prev === 'discover' && tab !== 'discover') releaseDiscoverMedia();
+    if (prev === 'library' && tab !== 'library') releaseGridMedia();
     if (S.ui.tab === 'viewer' && S.ui.viewer.sheet === 'note') { commitNoteDraft(); const ae = document.activeElement; if (ae && typeof ae.blur === 'function') ae.blur(); }
     if (S.ui.tab === 'viewer' && tab !== 'viewer') clearViewerPreviews();
     S.ui.drawer = false; S.ui.classify = null; S.ui.modal = null;
@@ -989,6 +1027,7 @@
   }
   function openFrom(id, source) {
     commitNoteDraft();
+    if (source === 'library') releaseGridMedia();
     if (S.ui.select.active) clearSelection(false);
     clearViewerPreviews();
     // 推荐里看到的顺序就是抽片里左右滑动的顺序；加载状态/网络提示不能把队列清空。
@@ -1334,7 +1373,7 @@
   function mergeDiscover(enabled, buckets) {
     const lists = enabled.map((s) => buckets.get(s.id)).filter((a) => a && a.length);
     const out = [], seen = new Set();
-    for (let i = 0; out.length < 72; i++) {
+    for (let i = 0; out.length < DISCOVER_MAX; i++) {
       let any = false;
       for (const list of lists) {
         if (i < list.length) {
@@ -1343,6 +1382,7 @@
           const key = discoverKey(it);
           if (seen.has(key)) continue;
           seen.add(key); out.push(it);
+          if (out.length >= DISCOVER_MAX) break;
         }
       }
       if (!any) break;
@@ -1351,6 +1391,7 @@
   }
   async function loadDiscover(opts) {
     const d = S.ui.discover;
+    releaseDiscoverMedia();
     const refresh = !!(opts && opts.refresh);
     const prevKey = d.results.map((x) => x.id).join('|');
     if (S.ui.select.active) clearSelection(false);
@@ -1557,10 +1598,15 @@
     const entry = viewerPreviews.get(id);
     if (entry) { viewerPreviews.delete(id); viewerPreviews.set(id, entry); }
   }
+  function releasePreviewEntry(entry) {
+    if (!entry) return;
+    entry.cancelled = true;
+    if (entry.img) { try { entry.img.src = ''; } catch (_) { /* noop */ } entry.img = null; entry.decodePromise = null; }
+    if (!entry.local && entry.url) { try { URL.revokeObjectURL(entry.url); } catch (_) { /* noop */ } entry.url = ''; }
+  }
   function dropViewerPreview(id) {
     const entry = viewerPreviews.get(id); if (!entry) return;
-    entry.cancelled = true;
-    if (!entry.local && entry.url) { try { URL.revokeObjectURL(entry.url); } catch (_) { /* noop */ } }
+    releasePreviewEntry(entry);
     viewerPreviews.delete(id);
   }
   async function ensureViewerPreview(item) {
@@ -1595,9 +1641,9 @@
   }
   function trimViewerPreviews() {
     const v = S.ui.viewer; const keep = new Set();
-    for (let d = -2; d <= 2; d++) { const idx = v.index + d; if (idx >= 0 && idx < v.queue.length) keep.add(v.queue[idx]); }
+    for (let d = -1; d <= 2; d++) { const idx = v.index + d; if (idx >= 0 && idx < v.queue.length) keep.add(v.queue[idx]); }
     for (const [id, entry] of Array.from(viewerPreviews.entries())) {
-      if (!keep.has(id)) { entry.cancelled = true; if (!entry.local && entry.url) { try { URL.revokeObjectURL(entry.url); } catch (_) { /* noop */ } } viewerPreviews.delete(id); }
+      if (!keep.has(id)) { releasePreviewEntry(entry); viewerPreviews.delete(id); }
     }
     let guard = 0;
     while (viewerPreviews.size > VIEWER_PREVIEW_LIMIT && guard++ < 30) {
@@ -1609,10 +1655,7 @@
   }
   function clearViewerPreviews() {
     viewerWarming++;
-    for (const entry of viewerPreviews.values()) {
-      entry.cancelled = true;
-      if (!entry.local && entry.url) { try { URL.revokeObjectURL(entry.url); } catch (_) { /* noop */ } }
-    }
+    for (const entry of viewerPreviews.values()) releasePreviewEntry(entry);
     viewerPreviews.clear();
   }
   function preloadViewerAround() {
@@ -1629,7 +1672,7 @@
     if (nextItem) { touchViewerPreview(nextItem.id); firstWave.push(ensureViewerPreview(nextItem)); }
     Promise.allSettled(firstWave).then(async () => {
       if (token !== viewerWarming || S.ui.tab !== 'viewer') return;
-      for (const d of [1, -1, 2, -2]) {
+      for (const d of [1, -1, 2]) {
         if (token !== viewerWarming || S.ui.tab !== 'viewer') return;
         const item = at(d); if (!item) continue;
         const now = currentItem(); if (now) touchViewerPreview(now.id);
@@ -2045,8 +2088,23 @@
     await Store.put(item); S.ui.modal = null; renderApp();
     toast((all ? '已移出全部分组' : '已移出 ' + Math.max(0, before - item.groups.length) + ' 个分组') + ' · 照片、批注与收藏保留', '', '', 2600);
   }
+  function releaseUndoSnapshot(u) {
+    if (!u) return;
+    const list = Array.isArray(u.items) ? u.items : (u.item ? [u.item] : []);
+    for (const it of list) { if (XY.Media && typeof XY.Media.releaseItemUrls === 'function') XY.Media.releaseItemUrls(it); }
+  }
+  function cancelUndoRelease() { if (undoReleaseTimer) { clearTimeout(undoReleaseTimer); undoReleaseTimer = 0; } }
+  function scheduleUndoRelease(u, ms) {
+    cancelUndoRelease();
+    undoReleaseTimer = setTimeout(() => {
+      undoReleaseTimer = 0;
+      if (S.ui.undo !== u) return;
+      S.ui.undo = null; releaseUndoSnapshot(u);
+    }, ms || 12000);
+  }
   async function confirmDelete() {
     const m = S.ui.modal; if (!m) return; const item = getItem(m.id); S.ui.modal = null; if (!item) { renderApp(); return; }
+    cancelUndoRelease(); if (S.ui.undo) releaseUndoSnapshot(S.ui.undo);
     S.ui.undo = { item: Object.assign({}, item), queueSource: S.ui.viewer.source, queueIndex: Math.max(0, S.ui.viewer.queue.indexOf(item.id)) };
     if (S.items.has(item.id)) {
       await Store.remove(item.id); S.items.delete(item.id);
@@ -2054,16 +2112,19 @@
     } else {
       S.ui.undo = { hiddenId: item.id, queueSource: S.ui.viewer.source, queueIndex: Math.max(0, S.ui.viewer.queue.indexOf(item.id)) }; hideRecPermanently(item.id);
     }
+    dropViewerPreview(item.id);
     removeFromQueue(item.id); refindRecInViewer(); renderApp(); toast('已移出片单 · 原图未受影响', '撤销', 'undoDelete');
+    scheduleUndoRelease(S.ui.undo, 12000);
   }
   async function confirmBatchDelete() {
     const m = S.ui.modal; if (!m || m.type !== 'batchDelete') return;
     const ids = (m.ids || []).slice(); S.ui.modal = null;
+    cancelUndoRelease(); if (S.ui.undo) releaseUndoSnapshot(S.ui.undo);
     const removed = [];
     for (const id of ids) {
       const it = S.items.get(id); if (!it) continue;
       removed.push(Object.assign({}, it));
-      await Store.remove(id); S.items.delete(id);
+      await Store.remove(id); S.items.delete(id); dropViewerPreview(id);
       if (it.origin === 'online') hideRecPermanently(id);
     }
     const v = S.ui.viewer;
@@ -2072,9 +2133,10 @@
     if (v.index >= v.queue.length) v.index = Math.max(0, v.queue.length - 1);
     clearSelection(false); refindRecInViewer(); renderApp();
     if (removed.length) toast('已删除 ' + removed.length + ' 张照片 · 原图未受影响', '撤销', 'undoDelete', 5200); else toast('所选照片已不在片单里');
+    if (removed.length) scheduleUndoRelease(S.ui.undo, 12000);
   }
   async function undoDelete() {
-    const u = S.ui.undo; if (!u) return; S.ui.undo = null;
+    const u = S.ui.undo; if (!u) return; S.ui.undo = null; cancelUndoRelease();
     const restoreQueue = (id) => {
       const v = S.ui.viewer;
       if (!u.queueSource || v.source !== u.queueSource || v.queue.includes(id)) return;
@@ -2428,13 +2490,13 @@
         if (!pd.pulling) {
           if (step < 0) {
             // 手指上滑：向下浏览详情（scrollTop 增加），面板本身不移动。
-            pd.moved = true; panel.scrollTop = Math.min(panel.scrollHeight, panel.scrollTop - step);
+            pd.moved = true; panel.scrollTop = Math.min(panel.scrollHeight, panel.scrollTop - step); syncPanelScrollbar();
             pd.node.style.transition = ''; pd.node.style.transform = '';
             if (e.cancelable) e.preventDefault(); return;
           }
           if (step > 0 && panel.scrollTop > 0) {
             // 手指下滑时先把已经滚下去的内容滚回顶部，不立即拖走面板。
-            pd.moved = true; panel.scrollTop = Math.max(0, panel.scrollTop - step);
+            pd.moved = true; panel.scrollTop = Math.max(0, panel.scrollTop - step); syncPanelScrollbar();
             if (e.cancelable) e.preventDefault(); return;
           }
           if (step <= 0) return;
@@ -2645,6 +2707,7 @@
   }
   $app.addEventListener('pointerup', endPointer);
   $app.addEventListener('pointercancel', endPointer);
+  $app.addEventListener('scroll', (e) => { if (e.target && e.target.classList && e.target.classList.contains('info-sheet')) syncPanelScrollbar(); }, true);
   $app.addEventListener('wheel', (e) => { if (S.ui.tab === 'library' && e.ctrlKey) { e.preventDefault(); setLibraryZoom(S.ui.zoom + (e.deltaY < 0 ? -1 : 1), { x: e.clientX, y: e.clientY }); } }, { passive: false });
   $app.addEventListener('error', (e) => {
     if (!e.target || e.target.tagName !== 'IMG') return;
@@ -2878,7 +2941,7 @@
       $app.innerHTML = '<div class="viewer-empty" style="position:absolute;inset:0"><div class="empty-orb">' + icon('info') + '</div><strong>本机片库没有打开</strong><p>' + esc(err && err.message ? err.message : '未知错误') + '<br>请刷新页面再试，或检查浏览器是否禁用了本机存储。</p></div>';
     }
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-    window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=0.19.2').catch(() => { /* 本地开发可无 SW */ }));
+    window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=0.20.0').catch(() => { /* 本地开发可无 SW */ }));
     }
   }
   init();

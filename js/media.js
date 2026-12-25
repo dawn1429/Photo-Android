@@ -5,7 +5,8 @@
 (function () {
   'use strict';
   const XY = (window.XY = window.XY || {});
-  const THUMB_SIDE = 720;
+  // v0.20.0：手机网格最多约 170 CSS px × 3x DPR ≈ 510px，512px 已足够清晰；旧 720px 属于过度采样，解码内存多一倍。
+  const THUMB_SIDE = 512;
   const DISPLAY_SIDE = 2560;
   const THUMB_SKIP_BYTES = 150 * 1024;
   const DISPLAY_SKIP_BYTES = 900 * 1024;
@@ -376,7 +377,7 @@
     return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
   }
 
-  /** 最长边 720px 的 JPEG 缩略图；返回 { blob, width, height }。 */
+  /** 最长边 512px 的 JPEG 缩略图；返回 { blob, width, height }。 */
   async function makeThumbnail(blob) {
     if (!(blob instanceof Blob) || !blob.size) return null;
     let sourceBlob = blob;
@@ -495,6 +496,19 @@
     return item;
   }
 
+  /** 永久丢弃片库项时释放其 Blob URL；调用前必须确认撤销快照/查看路径不再使用，底层 Blob 仍由持久化记录持有。 */
+  function releaseItemUrls(item) {
+    if (!item) return 0;
+    const urls = new Set();
+    for (const key of ['image', 'fullImage', 'thumb', 'display']) {
+      const u = item[key];
+      if (typeof u === 'string' && u.startsWith('blob:')) urls.add(u);
+    }
+    let n = 0;
+    for (const u of urls) { try { URL.revokeObjectURL(u); n++; } catch (_) { /* noop */ } }
+    return n;
+  }
+
   /** 兼容旧调用：把 Blob 生成缩略图与显示图后返回照片对象（主导入流程已改为后台分步生成）。 */
   async function prepare(item, blob) {
     const out = attachBlob(item, blob);
@@ -538,7 +552,7 @@
     THUMB_SIDE, DISPLAY_SIDE, FORMATS, SUPPORTED_MIMES,
     formatOf, isSupportedFile, formatLabelList, extOf,
     makeThumbnail, makeDisplayBlob, optimizeForPreview, prepare, getRawPreview,
-    attachBlob, attachThumb, attachDisplay,
+    attachBlob, attachThumb, attachDisplay, releaseItemUrls,
     hasLocal, isBlobBacked, gridSrc, viewerSrc, displayUrl,
   };
 })();

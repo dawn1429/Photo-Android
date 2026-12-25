@@ -1,4 +1,4 @@
-/* Photo v0.19.2 · 调色（追色 / 调整 / 裁剪）界面与渲染管线 —— Photo 的第四个主界面
+/* Photo v0.20.0 · 调色（追色 / 调整 / 裁剪）界面与渲染管线 —— Photo 的第四个主界面
  *
  * 产品逻辑：
  *   · 照片 A（待调色照片）由本界面的「导入照片」临时选入，只在内存中处理（导入后不再提供换照片，用左上角×放弃回空状态）：
@@ -21,7 +21,7 @@
   document.body.appendChild(host);
   const root = host.attachShadow({ mode: 'open' });
   const styleLink = document.createElement('link');
-  styleLink.rel = 'stylesheet'; styleLink.href = 'css/tinge.css?v=0.19.2';
+  styleLink.rel = 'stylesheet'; styleLink.href = 'css/tinge.css?v=0.20.0';
   root.appendChild(styleLink);
   const mount = document.createElement('div');
   mount.innerHTML = window.TINGE_SHELL || '';
@@ -38,6 +38,7 @@
   });
 
   const PREVIEW_MAX = 960;       // 预览渲染用的最长边
+  const PREVIEW_DECODE_MAX = 1280; // 大图实时预览只解码到约1280px；原图保留 Blob，导出时才按原始分辨率解码
   // 成片不做任何分辨率压缩：保持来源图的原始像素尺寸（旋转只交换宽高，裁剪按原像素取矩形），
   // 无损 PNG 输出，避免 JPEG 有损量化或 maxEdge 降采样造成画质损失。
   const EXPORT_MAX = Infinity;
@@ -92,6 +93,56 @@
       img.onerror = () => rej(new Error('图片加载失败'));
       img.src = src;
     });
+  }
+  function closePhotoBitmap(p) {
+    if (!p) return;
+    if (p.isBitmap && p.img && typeof p.img.close === 'function') { try { p.img.close(); } catch (_) { /* noop */ } }
+  }
+  function releaseFullImage(p) {
+    if (!p) return;
+    if (p.fullImg) { try { p.fullImg.src = ''; } catch (_) { /* noop */ } p.fullImg = null; }
+    if (p.fullUrl) { try { URL.revokeObjectURL(p.fullUrl); } catch (_) { /* noop */ } p.fullUrl = ''; }
+  }
+  function disposePhoto(p) {
+    if (!p) return;
+    closePhotoBitmap(p);
+    if (p.isBlobUrl && p.src) { try { URL.revokeObjectURL(p.src); } catch (_) { /* noop */ } }
+    releaseFullImage(p);
+  }
+  // 仅读图片头判断真实像素尺寸（不依赖文件体积猜尺寸：简单渐变 3000×2000 JPEG 也可能只有190KB）。
+  async function inspectImageSize(blob) {
+    try {
+      const head = new Uint8Array(await blob.slice(0, Math.min(blob.size, 1024 * 1024)).arrayBuffer());
+      const be16 = (o) => (head[o] << 8) | head[o + 1], be32 = (o) => ((head[o] << 24) | (head[o + 1] << 16) | (head[o + 2] << 8) | head[o + 3]) >>> 0;
+      if (head.length >= 24 && head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47) return { width: be32(16), height: be32(20) };
+      if (head.length >= 26 && head[0] === 0x42 && head[1] === 0x4d) { const dv = new DataView(head.buffer); return { width: Math.abs(dv.getInt32(18, true)), height: Math.abs(dv.getInt32(22, true)) }; }
+      if (head.length >= 4 && head[0] === 0xff && head[1] === 0xd8) {
+        let i = 2;
+        while (i + 9 < head.length) {
+          if (head[i] !== 0xff) { i++; continue; }
+          const m = head[i + 1];
+          if (m === 0xff) { i++; continue; }
+          if (m === 0xd8 || m === 0xd9 || (m >= 0xd0 && m <= 0xd7)) { i += 2; continue; }
+          const len = be16(i + 2); if (len < 2) break;
+          if ((m >= 0xc0 && m <= 0xc3) || (m >= 0xc5 && m <= 0xc7) || (m >= 0xc9 && m <= 0xcb) || (m >= 0xcd && m <= 0xcf)) { const h = be16(i + 5), w = be16(i + 7); return w > 0 && h > 0 ? { width: w, height: h } : null; }
+          i += 2 + len;
+        }
+      }
+    } catch (_) { /* 头读取失败按小图处理 */ }
+    return null;
+  }
+  async function decodePreviewImage(src, sourceBlob) {
+    if (sourceBlob && typeof createImageBitmap === 'function') {
+      try {
+        const dims = await inspectImageSize(sourceBlob);
+        if (dims && Math.max(dims.width, dims.height) > PREVIEW_DECODE_MAX) {
+          const options = dims.width >= dims.height ? { resizeWidth: PREVIEW_DECODE_MAX, resizeQuality: 'high' } : { resizeHeight: PREVIEW_DECODE_MAX, resizeQuality: 'high' };
+          const bmp = await createImageBitmap(sourceBlob, options);
+          return { img: bmp, bitmap: true };
+        }
+      } catch (_) { /* RAW/特殊格式退回原图 <img> 解码 */ }
+    }
+    return { img: await loadImage(src), bitmap: false };
   }
   let toastTimer = 0;
   function toast(msg, ms) {
@@ -284,7 +335,10 @@
     const item = state.lib.find((x) => x.id === id);
     if (!item) return Promise.reject(new Error('未找到参考图'));
     const p = loadImage(item.src).then((img) => {
-      const entry = { img, profile: analyzeImage(img) };
+      const profile = analyzeImage(img);
+      // 参考图只用于统计画像；统计后立刻丢弃整张解码位图，样式条再滚动也不会常驻多张大图。
+      try { img.src = ''; } catch (_) { /* noop */ }
+      const entry = { profile };
       refCache[id] = entry; return entry;
     }).catch((err) => { delete refCache[id]; throw err; });
     refCache[id] = p; return p;
@@ -1203,12 +1257,14 @@
   }
 
   /* ───────── 待调色照片 A：只入内存，不写片库 / 存储 ───────── */
-  async function setPhoto(src, name, isBlobUrl) {
+  async function setPhoto(src, name, isBlobUrl, sourceBlob) {
     PHONE.classList.add('busy');
     try {
-      const img = await loadImage(src);
-      if (photo && photo.isBlobUrl && photo.src && photo.src !== src) URL.revokeObjectURL(photo.src);
-      photo = { uid: ++photoUid, name: name || '照片', img, src, isBlobUrl: !!isBlobUrl, profile: analyzeImage(img) };
+      const decoded = await decodePreviewImage(src, sourceBlob || null);
+      let img = decoded.img, keptSrc = src, keptBlobUrl = !!isBlobUrl;
+      if (decoded.bitmap && keptBlobUrl && keptSrc) { try { URL.revokeObjectURL(keptSrc); } catch (_) { /* noop */ } keptSrc = ''; keptBlobUrl = false; }
+      if (photo) disposePhoto(photo);
+      photo = { uid: ++photoUid, name: name || '照片', img, src: keptSrc, isBlobUrl: keptBlobUrl, isBitmap: decoded.bitmap, sourceBlob: sourceBlob || null, fullImg: null, fullUrl: '', profile: analyzeImage(img) };
       orientedCache = null;
       state.ratio = '自由'; state.rotate = 0; state.flipH = false; state.flipV = false; state.cropRect = null;
       state.zoom = 1; state.zoomX = 0; state.zoomY = 0;
@@ -1244,7 +1300,7 @@
   /* 顶部左上角 ×：放弃本次导入与全部临时调色，回到「还没导入照片」的空状态；片库/本地存储完全不碰。 */
   function clearTuningPhoto() {
     if (!photo || exporting) return;
-    if (photo.isBlobUrl && photo.src) { try { URL.revokeObjectURL(photo.src); } catch (_) { /* noop */ } }
+    disposePhoto(photo);
     photo = null; orientedCache = null; cubes = null; lut = null; prevSrc = null; prevMask = null; prevW = 0; prevH = 0; exportDims = null; sheetH = 0;
     state.sub = 'all'; state.luma = DEF_LUMA; state.chroma = DEF_CHROMA; state.adjust = Object.assign({}, DEF_ADJUST);
     state.tab = 'style'; state.cat = '影调'; state.ratio = '自由'; state.rotate = 0; state.flipH = false; state.flipV = false; state.cropRect = null; state.collapsed = false;
@@ -1268,7 +1324,7 @@
     if (!file) return;
     if (file.type && !/^image\//.test(file.type)) { toast('请选择图片文件'); return; }
     const url = URL.createObjectURL(file);
-    await setPhoto(url, file.name, true);
+    await setPhoto(url, file.name, true, file);
   });
 
   /* ───────── 顶部操作：恢复胶囊 / 对比原图 / 保存 ───────── */
@@ -1282,6 +1338,16 @@
   window.addEventListener('blur', () => setCompare(false));
 
   let exporting = false;
+  async function fullResolutionSource(p) {
+    if (!p || !p.sourceBlob || !p.isBitmap) return p ? p.img : null;
+    if (p.fullImg && (p.fullImg.naturalWidth || p.fullImg.width)) return p.fullImg;
+    const url = URL.createObjectURL(p.sourceBlob);
+    try {
+      const img = await loadImage(url);
+      p.fullUrl = url; p.fullImg = img;
+      return img;
+    } catch (err) { try { URL.revokeObjectURL(url); } catch (_) { /* noop */ } throw err; }
+  }
   async function exportImage() {
     if (!photo || !lut || exporting) return;
     exporting = true;
@@ -1290,17 +1356,25 @@
     toast('正在生成成片…', 4000);
     await new Promise((r) => setTimeout(r, 30));
     try {
-      const oriented = drawOriented(photo.img, state.rotate, state.flipH, state.flipV, EXPORT_MAX);
+      // 原图只在导出瞬间按原始分辨率解码；画到方向/裁剪画布后立即释放整张全尺寸位图，实时预览期间不常驻它。
+      const pRef = photo;
+      const full = await fullResolutionSource(pRef);
+      let oriented = drawOriented(full, state.rotate, state.flipH, state.flipV, EXPORT_MAX);
+      releaseFullImage(pRef);
       const rect = ensureCropRect();
-      const cropped = cropCanvas(oriented, rect);
+      let cropped = cropCanvas(oriented, rect);
+      oriented.width = 1; oriented.height = 1; oriented = null;
       const w = cropped.width, h = cropped.height;
-      const data = cropped.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
-      const mask = E.skinMask(data, w, h);
-      const out = E.applyImageData(data, w, h, lut, N, engineParams(mask));
-      const outCanvas = document.createElement('canvas'); outCanvas.width = w; outCanvas.height = h;
+      let data = cropped.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+      let mask = E.skinMask(data, w, h);
+      let out = E.applyImageData(data, w, h, lut, N, engineParams(mask));
+      let outCanvas = document.createElement('canvas'); outCanvas.width = w; outCanvas.height = h;
       outCanvas.getContext('2d').putImageData(new ImageData(out, w, h), 0, 0);
+      // putImageData 已复制像素；在 PNG 编码前释放大数组/输入画布引用，降低峰值内存。
+      cropped.width = 1; cropped.height = 1; cropped = null; data = null; mask = null; out = null;
       // 无损 PNG 编码（DEFLATE 无损压缩，像素与调色结果逐字节一致）；不传 quality，不经过 JPEG 有损量化。
       const blob = await new Promise((res, rej) => outCanvas.toBlob((b) => (b ? res(b) : rej(new Error('生成无损图片失败'))), 'image/png'));
+      outCanvas.width = 1; outCanvas.height = 1; outCanvas = null;
       const base = (photo.name || 'photo').replace(/\.[^.]+$/, '');
       if (sess && typeof sess.onSave === 'function') {
         const res = await sess.onSave(blob, { name: base + '.png', width: w, height: h });
@@ -1318,6 +1392,7 @@
     } catch (err) {
       console.error(err); toast('导出失败：' + (err && err.message ? err.message : err), 3200);
     } finally {
+      releaseFullImage(photo);
       exporting = false; PHONE.classList.remove('busy'); $('#saveLabel').textContent = '保存';
     }
   }

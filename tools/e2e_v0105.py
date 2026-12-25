@@ -85,7 +85,7 @@ try:
     cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": stub})
     cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && [...document.querySelectorAll('#libGrid .tile img')].every(i=>i.complete&&i.naturalWidth>0)", 30, "seed library")
-    assert cdp.js("XY.APP_VERSION") == "0.19.2"
+    assert cdp.js("XY.APP_VERSION") == "0.20.0"
     def click_tile(title):
         ok = cdp.js("[...document.querySelectorAll('#libGrid .tile')].find(e=>e.dataset.title===%s)?.click() ?? false; true" % json.dumps(title, ensure_ascii=False))
         time.sleep(.16)
@@ -130,16 +130,17 @@ try:
     cdp.wait("document.querySelectorAll('.rec-card').length===8 && document.querySelector('.rec-card')?.dataset.title==='邻图 1'", 8, "mock discover results")
     ids = cdp.js("[...document.querySelectorAll('.rec-card')].map(e=>e.dataset.open)")
     cdp.js("document.querySelectorAll('.rec-card')[4].click();true")
-    cdp.wait("window.__preloadCalls.length>=5", 8, "neighbor preload calls")
+    cdp.wait("window.__preloadCalls.length>=4", 8, "neighbor preload calls")
     calls = cdp.js("window.__preloadCalls.slice()")
-    assert calls[:5] == [ids[4], ids[5], ids[3], ids[6], ids[2]], (ids, calls)
+    # v0.20.0：邻图预热缓存由7降为4张（当前、下一、上一、下下），保留顺滑滑动的优先级顺序，兼顾内存。
+    assert calls[:4] == [ids[4], ids[5], ids[3], ids[6]], (ids, calls)
     cdp.wait("viewerPhoto.getAttribute('src').startsWith('blob:') && viewerPhoto.complete && viewerPhoto.naturalWidth===320", 6, "current preview upgraded")
     cdp.wait("!!document.querySelector('.viewer-docked')===false", 2, "no panel initially")
     # 抽片坞入场/退场：上滑打开
     cdp.js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true,cancelable:true}));true")
     cdp.wait("!!document.querySelector('.viewer-docked .viewer-panel')", 4, "info dock")
     p_anim = animate_out(".viewer-docked .viewer-panel"); s_anim = animate_out("#viewerStage")
-    # v0.19.2：详情/批注面板改为轻量 GPU translate3d 入场，时长 0.3s，避免大滚动面板 scale/opacity 重栅格化卡顿。
+    # v0.20.0：详情/批注面板改为轻量 GPU translate3d 入场，时长 0.3s，避免大滚动面板 scale/opacity 重栅格化卡顿。
     assert p_anim["name"] == "viewerPanelUpSoft" and p_anim["dur"] >= .28, p_anim
     # 安卓轻量模式：照片让位不再逐帧动画 top/bottom/padding，由面板位移完成跟手过渡，避免布局动画卡顿。
     assert s_anim["name"] == "none", s_anim
@@ -158,7 +159,7 @@ try:
     cdp.wait("!!document.querySelector('#discoverView')", 5, "left viewer")
     cdp.js("document.querySelector('[data-tab=library]').click();true")
     cdp.wait("document.querySelectorAll('#libGrid .tile').length===9", 5, "back library")
-    print(f"✓ 抽片预加载与手势：当前/下一张优先，再前一张/后二张/前二张 {calls[:5]}；42px 慢滑与 22px 快扫都立即切到已预取的下一张", flush=True)
+    print(f"✓ 抽片预加载与手势：4张轻量缓存·当前/下一张优先，再前一张/下下张 {calls[:4]}；42px 慢滑与 22px 快扫都立即切到已预取的下一张", flush=True)
 
     # 3) 导入：5 种格式立即占位→后台缩略图/显示图；不支持的 SVG/TIFF 被明确拒绝。
     cdp.js("""(async()=>{const defs=[['格式-JPG.jpg','sample.jpg','image/jpeg'],['格式-PNG.png','sample.png','image/png'],['格式-WebP.webp','sample.webp','image/webp'],['格式-GIF.gif','sample.gif','image/gif'],['格式-BMP.bmp','sample.bmp','image/bmp']];const out=[];for(const [name,src,mime] of defs){const b=await (await fetch('tests/fixtures/formats/'+src)).blob();out.push(new File([b],name,{type:mime}));}window.__formatFiles=out;window.__unsupportedFiles=[new File(['<svg/>'],'x.svg',{type:'image/svg+xml'}),new File([new Uint8Array([73,73,42,0])],'x.tiff',{type:'image/tiff'})];return out.length})()""")
@@ -168,7 +169,7 @@ try:
     cdp.wait("document.querySelectorAll('#libGrid .tile').length===14 && document.querySelectorAll('#libGrid .tile.pending').length===0 && [...document.querySelectorAll('#libGrid .tile img')].every(i=>i.complete&&i.naturalWidth>0)", 25, "all 5 formats imported and rendered")
     t_vis = cdp.js("Math.round(performance.now()-window.__importT0)")
     grid_dims = cdp.js("[...document.querySelectorAll('#libGrid .tile img')].slice(-5).map(i=>[i.naturalWidth,i.naturalHeight])")
-    assert all(w == 720 for w, h in grid_dims), grid_dims
+    assert all(w == 512 for w, h in grid_dims), grid_dims
     rows = None
     for _ in range(80):
         rows = cdp.js(ROW_META); fmt_rows = [r for r in rows if r["title"].startswith("格式-")]
@@ -256,7 +257,7 @@ try:
     supported = cdp.js("['a.jpg','b.jpeg','c.png','d.webp','e.gif','f.bmp','a.dng','b.cr2','c.cr3','d.nef','e.arw','f.orf','g.raf','h.rw2'].map(n=>XY.Media.isSupportedFile({name:n,type:''}))")
     rejected = cdp.js("['a.svg','b.heic','c.tiff','d.avif'].map(n=>XY.Media.isSupportedFile({name:n,type:''}))")
     assert all(supported) and not any(rejected), (supported, rejected)
-    print("PASS 7 checks · Photo v0.19.2 综合验收", flush=True)
+    print("PASS 7 checks · Photo v0.20.0 综合验收", flush=True)
 except Exception:
     import traceback; traceback.print_exc(); sys.exit(1)
 finally:

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Photo v0.19.2 验收（桌面 Chrome 手机视口 + native-android）：
+"""Photo v0.20.0 验收（桌面 Chrome 手机视口 + native-android）：
 1) 侧边栏打开后：内部点击、长按、左滑/右滑都不能拖回或关闭；只有遮罩/返回键收起；
 2) 抽片手势提示条已彻底移除，按钮正常；
 3) 四套固定外观改为唯一一条 0–360° 色相条：连续变量、名称/角度、实时预览、取消还原、应用持久化、旧主题迁移。
@@ -68,17 +68,17 @@ try:
     cdp.send("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True, "screenWidth": 390, "screenHeight": 844})
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
     stub = """window.__savedGallery=[];Object.defineProperty(window,'XianyingAndroid',{configurable:true,value:{
-      getServerInfo:function(){return JSON.stringify({apiBase:'http://127.0.0.1:8765',defaultBase:'http://127.0.0.1:8765',version:'0.19.2'});},
+      getServerInfo:function(){return JSON.stringify({apiBase:'http://127.0.0.1:8765',defaultBase:'http://127.0.0.1:8765',version:'0.20.0'});},
       openServerSettings:function(){},getIncomingImages:function(){return '[]';},ackIncomingImage:function(){},saveImageToGallery:function(n,m,b){window.__savedGallery.push({n:n,m:m});return JSON.stringify({ok:true,name:n,bucket:'Pictures/Photo'});}
     }});"""
     cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": stub})
     cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && !document.querySelector('#libGrid .tile.pending')", 30, "seed library")
-    assert cdp.js("XY.APP_VERSION") == "0.19.2"
+    assert cdp.js("XY.APP_VERSION") == "0.20.0"
     base = cdp.js("({tone:document.getElementById('app').dataset.tone,hue:document.getElementById('app').dataset.hue,hasHue:Number.isFinite(XY.hueTheme(0).hue),h0:XY.hueTheme(0),h152:XY.hueTheme(152)})")
     assert base["tone"] == "hue" and base["hue"] == "210" and base["hasHue"], base
     assert base["h0"]["bgA"] != base["h152"]["bgA"] and base["h0"]["tint"] != base["h152"]["tint"]
-    print("✓ 默认主题：v0.19.2 新存档为 hue=210（月白蓝），主题由色相连续生成", flush=True)
+    print("✓ 默认主题：v0.20.0 新存档为 hue=210（月白蓝），主题由色相连续生成", flush=True)
 
     # 1) 打开侧边栏，验证内部点击/长按/左右滑动都不关闭，遮罩点击仍可关闭。
     cdp.js(SWIPE_DRAWER); cdp.wait("!!document.querySelector('#drawer')", 4, "drawer open"); time.sleep(.5)
@@ -131,7 +131,7 @@ try:
     cdp.js("document.querySelector('#libGrid .tile').click();true")
     cdp.wait("!!document.getElementById('viewerPhoto') && viewerPhoto.complete && viewerPhoto.naturalWidth>0", 8, "viewer")
     hint = cdp.js("({hint:!!document.querySelector('.viewer-hint'),hasSwipeWord:document.getElementById('viewerView').innerText.includes('左右滑'),hasPinchWord:document.getElementById('viewerView').innerText.includes('双指放大'),corners:document.querySelectorAll('.viewer-corner').length,top:!!document.querySelector('.viewer-top')})")
-    assert hint["hint"] is False and hint["hasSwipeWord"] is False and hint["hasPinchWord"] is False and hint["corners"] == 2 and hint["top"], hint  # v0.19.2：调色改为底栏第四个主界面，抽片角标恢复 2 枚
+    assert hint["hint"] is False and hint["hasSwipeWord"] is False and hint["hasPinchWord"] is False and hint["corners"] == 2 and hint["top"], hint  # v0.20.0：调色改为底栏第四个主界面，抽片角标恢复 2 枚
     cdp.shot("v0109-02-viewer-no-hint.png", .25)
     print("✓ 抽片：手势说明条已完全移除，返回/收藏/删除/调色/＋按钮保留", flush=True)
     cdp.js("document.querySelector('[data-action=viewerBack]').click();true"); cdp.wait("!!document.querySelector('#libraryView')", 5, "back to library"); time.sleep(.15)
@@ -175,10 +175,10 @@ try:
         assert got_tone == "hue" and got_hue == exp, (tone, got_tone, got_hue, exp)
     cdp.send("Page.reload"); cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && document.getElementById('app').dataset.hue==='152'", 20, "reload keeps hue 152")
     persisted = cdp.js("({hue:document.getElementById('app').dataset.hue,tint:document.getElementById('app').style.getPropertyValue('--tint').trim(),version:XY.APP_VERSION})")
-    assert persisted["hue"] == "152" and persisted["tint"] == live152["tint"] and persisted["version"] == "0.19.2", persisted
+    assert persisted["hue"] == "152" and persisted["tint"] == live152["tint"] and persisted["version"] == "0.20.0", persisted
     cdp.shot("v0109-06-reloaded-hue-152.png", .35)
     print("✓ 色相实时预览：取消回退 210°；应用 152° 松青绿后 localStorage 记录 hue/tone=hue；旧四套迁移 jade152/amber32/silver210/graphite222；重载仍为 hue152 且 tint 相同", flush=True)
-    print("PASS 6 checks · Photo v0.19.2 侧栏防误关 / 移除抽片提示 / 连续色相条", flush=True)
+    print("PASS 6 checks · Photo v0.20.0 侧栏防误关 / 移除抽片提示 / 连续色相条", flush=True)
 except Exception:
     import traceback; traceback.print_exc(); sys.exit(1)
 finally:

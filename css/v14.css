@@ -1,4 +1,4 @@
-/* Photo v0.19.2 · 外观通透度/高光/动态高光的强可见跨度 + 去除多余字样后的推荐页排版 */
+/* Photo v0.20.0 · 外观通透度/高光/动态高光的强可见跨度 + 去除多余字样后的推荐页排版 */
 
 /* ── 环境光斑（面光）：亮度/范围/透明度全部跟随「高光强度」，不再写死 ── */
 .phone .ambient{
@@ -27,7 +27,7 @@ html.native-android .phone[data-glow="on"] .ambient{
   .phone[data-glow="on"] .ambient,html.native-android .phone[data-glow="on"] .ambient{animation:none!important;opacity:calc(.08 + var(--hi) * .92)!important;transform:none!important}
 }
 
-/* v0.19.2：详情/批注面板开合期间暂停背景呼吸动画，把 GPU 留给面板跟手位移。 */
+/* v0.20.0：详情/批注面板开合期间暂停背景呼吸动画，把 GPU 留给面板跟手位移。 */
 html.native-android .phone.viewer-panel-open .ambient,
 html.native-android .phone.viewer-panel-open[data-glow="on"] .ambient{animation:none!important;transition:none!important}
 

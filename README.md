@@ -9,9 +9,9 @@
 | 项目 | 信息 |
 |---|---|
 | 应用名 / 平台 | **Photo 安卓版** · Android 8.0+（minSdk 26 / targetSdk 34） |
-| 最新版本 | **v0.19.2**（versionCode 192） |
-| 安装包 | [`dist/Photo-v0.19.2-android.apk`](dist/Photo-v0.19.2-android.apk) · 1,318,366 字节（约 1.26 MB） |
-| SHA-256 | `A54FEE8686C58CE712D8F68B65795C38B3EAF30D571FA39DA1531D46BE0E88E4` |
+| 最新版本 | **v0.20.0**（versionCode 200） |
+| 安装包 | [`dist/Photo-v0.20.0-android.apk`](dist/Photo-v0.20.0-android.apk) · 1,322,666 字节（约 1.26 MB） |
+| SHA-256 | `EFD1EACB0CF5F888ECC26A672399515A3F6B8C7CCD7787D511A56816FCB213C7` |
 | 签名 / 对齐 | APK Signature Scheme v2 验签通过 · `zipalign -c 4` 通过 |
 | 包名 | `com.xianying.darkroom`（应用名 `Photo`） |
 
@@ -33,7 +33,7 @@
 
 ### 1. 手机直接安装
 
-1. 下载 [`Photo-v0.19.2-android.apk`](dist/Photo-v0.19.2-android.apk) 到 Android 手机。
+1. 下载 [`Photo-v0.20.0-android.apk`](dist/Photo-v0.20.0-android.apk) 到 Android 手机。
 2. 允许「安装未知来源应用」，完成系统安装验证即可安装。
 3. 打开后即可离线使用片库/抽片/调色/外观/直方图；在线推荐直接使用手机自己的网络，无需再配置电脑服务。
 
@@ -48,7 +48,7 @@ python server.py --port 8765 --host 0.0.0.0
 - 电脑浏览器打开 <http://127.0.0.1:8765/>；这是桌面开发模式的 `/api/search` 兼容路径。**安卓 APK 不需要它，也不会访问任何电脑地址。**
 - 不能用 `python -m http.server` 代替，推荐/代理需要 `/api/search`、`/api/image` 端点。
 - 桌面开发模式下在线检索由 `server.py` 发起；安卓端由手机自己联网。
-- 页面壳缓存为 `photo-shell-v0.19.2`；若浏览器仍显示旧版，刷新一次。
+- 页面壳缓存为 `photo-shell-v0.20.0`；若浏览器仍显示旧版，刷新一次。
 
 ### 3. 从源码构建 Android APK
 
@@ -63,11 +63,20 @@ python server.py --port 8765 --host 0.0.0.0
 | `android/` | Android 原生 WebView 壳：相册/文件选择器、分享/拖放桥、MediaStore 保存相册、`fullSensor` 横竖屏、资源同步 |
 | `server.py` `assets/` | 本地静态服务、推荐检索与图片代理、演示图片 |
 | `dist/` | 只保留最新安卓版 APK 与其 `.sha256` |
-| `docs/` | 各版本实现与真机验收说明（v0.8–v0.19.2） |
+| `docs/` | 各版本实现与真机验收说明（v0.8–v0.20.0） |
 | `tools/` `tests/` | 自动回归脚本、构建与图标生成脚本；大体积 DNG 私有样张不随仓库发布 |
 | `screenshots/` | 精选桌面验收与安卓真机截图 |
 
-## 最新更新 v0.19.2
+## 最新更新 v0.20.0
+
+- **内存/缓存优化，不牺牲丝滑**：网格缩略图 720→512px（解码内存约减半）；抽片邻图缓存 7→4 张并清空隐藏位图引用；推荐严格上限48张、Wikimedia封面改640px、离开推荐/片库释放解码位图；删除撤销期满统一回收 Blob URL；追色大图预览只解码约1280px小位图，导出瞬间才解码原尺寸。
+- **追色更自然**：参考统计剔除纯黑/纯白边缘；高光胶片式软肩（L=100→96.32渐近不硬裁）；白灰低彩度中性保护，仅高彩度区域完整接受风格色偏；高光色度温和收束。新增引擎数值测试 PASS4。
+- **详情滚动条真正在面板内**：隐藏系统滚动条，改自绘4px玻璃胶囊轨道（距面板右侧9px）与随滚动跟手的渐变滑块；底部到达轨道末端高亮。
+- **片库缩放动画**：安卓原生也启用轻量 FLIP，只动画视口附近瓦片，340ms 纯 GPU translate/scale，无 opacity/圆角/阴影逐卡重绘；期间暂停 CSS transition 防双重抢帧，连续缩放从当前视觉位置接续。
+- **验收**：19个自动脚本全部通过（新增 e2e_v020.py PASS4：内存常量/URL真实失效、原生FLIP、3000×2000预览960×641、延迟导出PNG仍3000×2000）。APK `Photo-v0.20.0-android.apk` **1,322,666字节**，SHA-256 `EFD1EACB0CF5F888ECC26A672399515A3F6B8C7CCD7787D511A56816FCB213C7`。详见 [`docs/v0.20.0更新说明.md`](docs/v0.20.0更新说明.md)。
+
+### v0.19.2：推荐闪退、直方图零截顶、面板下滑关闭与顺滑动画（历史）
+
 
 - **修复推荐页闪退**：真机抓到 `WebResourceResponse` 的 `reasonPhrase can't contain non-ASCII characters`。图片失败的中文错误原因/远端非 ASCII 状态短语统一经 `asciiReason` 净化，中文说明只放响应体；真机复测推荐页 80 张结果、12 个图源等待16秒进程稳定、无崩溃。
 - **直方图彻底不截顶**：删除百分位截断，纵轴上限 = 全部实际曲线（RGB 复合含亮度 L）真实最大频数 ÷ 0.90。最高峰永久位于90%高度，顶部10%留白，零硬截断、纯线性；`topShare=0`，真机实拍多峰曲线无一触顶。
