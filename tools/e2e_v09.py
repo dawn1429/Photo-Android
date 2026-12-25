@@ -85,7 +85,7 @@ try:
 
     # 1) 推荐已去演示精选，只有真实在线来源。
     cfg = js("({v:XY.APP_VERSION,ids:XY.SOURCES.map(s=>s.id),legacy:typeof XY.DEMO_RECS})")
-    assert cfg["v"] == "0.19.0" and "featured" not in cfg["ids"] and cfg["legacy"] == "undefined", cfg
+    assert cfg["v"] == "0.19.2" and "featured" not in cfg["ids"] and cfg["legacy"] == "undefined", cfg
     click('[data-tab="discover"]', .45)
     cdp.wait("document.querySelectorAll('.rec-card').length>=6", 55, "real discover results")
     cdp.wait("document.querySelectorAll('.rec-grid .rec-card img').length>=6 && [...document.querySelectorAll('.rec-grid .rec-card img')].slice(0,4).every(i=>i.complete&&i.naturalWidth>0)", 30, "real rec photos")

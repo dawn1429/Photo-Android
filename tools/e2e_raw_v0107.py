@@ -66,7 +66,7 @@ try:
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
     cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && !document.querySelector('#libGrid .tile.pending')", 30, "seed library")
-    assert cdp.js("XY.APP_VERSION") == "0.19.0", cdp.js("XY.APP_VERSION")
+    assert cdp.js("XY.APP_VERSION") == "0.19.2", cdp.js("XY.APP_VERSION")
     fmts = cdp.js("XY.Media.FORMATS.map(f=>[f.id,!!f.raw,f.exts.join('/')])")
     raw_ids = [f[0] for f in fmts if f[1]]
     assert raw_ids == ["dng", "cr2", "cr3", "nef", "arw", "orf", "raf", "rw2"], raw_ids
@@ -113,7 +113,7 @@ try:
     cdp.wait("!!document.getElementById('viewerPhoto') && !document.getElementById('viewerPhoto').hidden && viewerPhoto.complete && viewerPhoto.naturalWidth===1200 && Math.abs(viewerPhoto.naturalHeight-800)<=1", 12, "CR2 preview in viewer")
     cdp.shot("v0107-02-raw-embedded-preview.png", .2)
     print(f"✓ 通用 RAW 内嵌 JPEG：CR2 容器提取 1200×800 相机预览 → 片单 720×480、抽片 1200×800 正常显示（CR3/NEF/ARW/ORF/RAF/RW2 共用此路径）", flush=True)
-    print("PASS 4 checks · Photo v0.19.0 RAW 支持", flush=True)
+    print("PASS 4 checks · Photo v0.19.2 RAW 支持", flush=True)
 except Exception:
     import traceback; traceback.print_exc(); sys.exit(1)
 finally:

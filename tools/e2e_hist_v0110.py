@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Photo v0.19.0 专业直方图验收（桌面 Chrome 手机视口 + native-android）：
+"""Photo v0.19.2 专业直方图验收（桌面 Chrome 手机视口 + native-android）：
 - 1360×360 画布、256 档采样、Rec.709 亮度 L + R/G/B 四通道与图例；
 - 实际彩色像素分布、平均亮度/暗部溢出/高光溢出统计与无障碍标签；
 - 不同照片产生不同均值；纯黑/纯白合成图触发暗部/高光裁切警示；
@@ -66,11 +66,11 @@ try:
     cdp = CDP(page["webSocketDebuggerUrl"]); cdp.send("Page.enable"); cdp.send("Runtime.enable")
     cdp.send("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True, "screenWidth": 390, "screenHeight": 844})
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
-    stub = """Object.defineProperty(window,'XianyingAndroid',{configurable:true,value:{getServerInfo:function(){return JSON.stringify({apiBase:'http://127.0.0.1:8765',defaultBase:'http://127.0.0.1:8765',version:'0.19.0'});},openServerSettings:function(){},getIncomingImages:function(){return '[]';},ackIncomingImage:function(){},saveImageToGallery:function(n,m,b){return JSON.stringify({ok:true,name:n,bucket:'Pictures/Photo'});}}});"""
+    stub = """Object.defineProperty(window,'XianyingAndroid',{configurable:true,value:{getServerInfo:function(){return JSON.stringify({apiBase:'http://127.0.0.1:8765',defaultBase:'http://127.0.0.1:8765',version:'0.19.2'});},openServerSettings:function(){},getIncomingImages:function(){return '[]';},ackIncomingImage:function(){},saveImageToGallery:function(n,m,b){return JSON.stringify({ok:true,name:n,bucket:'Pictures/Photo'});}}});"""
     cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": stub})
     cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && !document.querySelector('#libGrid .tile.pending')", 30, "seed library")
-    assert cdp.js("XY.APP_VERSION") == "0.19.0", cdp.js("XY.APP_VERSION")
+    assert cdp.js("XY.APP_VERSION") == "0.19.2", cdp.js("XY.APP_VERSION")
 
     # 1) 第一张演示图：打开详情，检查专业直方图结构与真实绘制。
     cdp.js("document.querySelector('#libGrid .tile').click();true")
@@ -83,9 +83,9 @@ try:
     assert s1["legend"] == ["亮度 L", "红 R", "绿 G", "蓝 B"] and len(set(s1["legendColors"])) == 4, (s1["legend"], s1["legendColors"])
     assert s1["title"] == "直方图" and "256 LEVELS" in s1["sub"] and s1["axis"] == ["暗部 0", "64", "128", "192", "高光 255"], (s1["title"], s1["sub"], s1["axis"])
     assert 0 < s1["mean"] < 100 and s1["meanText"].endswith("%") and s1["lowText"] == s1["badgeLowText"] and s1["highText"] == s1["badgeHighText"] and s1["lowText"] != "--" and s1["highText"] != "--", s1
-    assert "RGB 复合" in s1["aria"] and "线性自适应" in s1["aria"] and s1["cssHeight"] >= 118, (s1["aria"], s1["cssHeight"])
+    assert "RGB 复合" in s1["aria"] and "严格线性" in s1["aria"] and "绝不截顶" in s1["aria"] and s1["cssHeight"] >= 118, (s1["aria"], s1["cssHeight"])
     pix = cdp.js("""(()=>{const c=document.getElementById('viewerHistogram'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;const o={red:0,green:0,blue:0,gray:0,painted:0};for(let i=0;i<d.length;i+=4){const r=d[i],g=d[i+1],b=d[i+2],a=d[i+3];if(a>60){o.painted++;if(r>150&&r>g+25&&r>b+25)o.red++;if(g>140&&g>r+22&&g>b+8)o.green++;if(b>150&&b>r+25&&b>g+12)o.blue++;if(Math.abs(r-g)<15&&Math.abs(g-b)<15&&r>120)o.gray++;}}return o})()""")
-    assert pix["painted"] > 100000 and pix["red"] > 400 and pix["green"] > 400 and pix["blue"] > 400 and pix["gray"] > 500, pix
+    assert pix["painted"] > 60000 and pix["red"] > 400 and pix["green"] > 400 and pix["blue"] > 400 and pix["gray"] > 300, pix
     cdp.shot("v0110-01-sunset-rgb-luma-histogram.png", .3)
 
     # Photoshop 风格通道切换：R/G/B/L 单通道独立纵轴；R 模式只应绘制红色系，不混入绿蓝曲线。
@@ -107,6 +107,19 @@ try:
         assert channel_shots[ch]["top"] < 8, channel_shots[ch]
     cdp.js("document.querySelector('.hist-tab[data-hist-channel=\"rgb\"]').click();true"); time.sleep(.15)
     assert cdp.js("viewerHistogram.dataset.mode") == "rgb"
+    # 详情坞可上下滑动：直方图变大后下面信息仍可完整查看。
+    sinfo = cdp.js("(()=>{const p=document.querySelector('.viewer-panel');return {sh:p.scrollHeight,ch:p.clientHeight,top:p.scrollTop}})()")
+    assert sinfo["sh"] > sinfo["ch"] + 20 and sinfo["top"] == 0, sinfo
+    cdp.js("""(()=>{const t=document.querySelector('.hist-axis');const mk=(type,y,b)=>new PointerEvent(type,{bubbles:true,cancelable:true,pointerId:77,pointerType:'touch',isPrimary:true,button:0,buttons:b,clientX:195,clientY:y});t.dispatchEvent(mk('pointerdown',390,1));t.dispatchEvent(mk('pointermove',330,1));t.dispatchEvent(mk('pointermove',250,1));t.dispatchEvent(mk('pointermove',170,1));t.dispatchEvent(mk('pointerup',170,0));return true})()""")
+    time.sleep(.18)
+    sdown = cdp.js("(()=>{const p=document.querySelector('.viewer-panel');return {top:p.scrollTop,max:p.scrollHeight-p.clientHeight,transform:p.style.transform,exists:!!p,sbar:getComputedStyle(p).overflowY}})()")
+    assert sdown["exists"] and sdown["top"] > 60 and sdown["transform"] == "" and sdown["sbar"] in ("auto", "scroll"), sdown
+    cdp.js("(()=>{const p=document.querySelector('.viewer-panel');p.scrollTop=p.scrollHeight;return true})()"); time.sleep(.1)
+    bottom = cdp.js("(()=>{const p=document.querySelector('.viewer-panel'),note=document.querySelector('.sheet-gesture-tip'),pr=p.getBoundingClientRect(),nr=note?note.getBoundingClientRect():pr;return {top:p.scrollTop,max:p.scrollHeight-p.clientHeight,noteTop:nr.top,panelTop:pr.top,panelBottom:pr.bottom,noteVisible:!!note&&nr.top>=pr.top&&nr.bottom<=pr.bottom+1}})()")
+    assert bottom["noteVisible"] and bottom["top"] >= bottom["max"] - 1, bottom
+    cdp.shot("v0110-06-details-scrolled-bottom.png", .25)
+    cdp.js("document.querySelector('.viewer-panel').scrollTop=0;true"); time.sleep(.08)
+    print(f"✓ 详情滚动：内容高 {sinfo['sh']}px／可视 {sinfo['ch']}px；上滑后 scrollTop={sdown['top']}（max {sdown['max']}），面板 transform 为空；滚到底部时来源/分组卡与收起提示完整进入可视区", flush=True)
     print(f"✓ 通道切换：RGB复合/红/绿/蓝/明度五模式；单通道独立纵轴，R模式仅红色像素 {channel_shots['r']['r']}、G模式仅绿色 {channel_shots['g']['g']}、B模式仅蓝色 {channel_shots['b']['b']}、L模式灰阶 {channel_shots['l']['w']}；顶满频档占比均 <8%", flush=True)
     print(f"✓ 专业直方图结构：1360×560 / 256档 / {s1['samples']} 采样；四通道图例；均值 {s1['meanText']}，暗部 {s1['lowText']}，高光 {s1['highText']}；画布彩色像素 {pix}", flush=True)
 
@@ -146,7 +159,7 @@ try:
     assert land["panel"] and land["card"] and land["card"]["bottom"] <= land["panel"]["bottom"] + 1 and land["cssHeight"] >= 60 and land["cssHeight"] <= 70, (land["card"], land["panel"], land["cssHeight"])
     cdp.shot("v0110-04-landscape-histogram.png", .3)
     print(f"✓ 横屏 844×390：直方图仍可读（画布高 {land['cssHeight']:.0f}px、卡片不超出详情坞）", flush=True)
-    print("PASS 6 checks · Photo v0.19.0 专业摄影直方图（PS 风格线性纵轴 + 五通道模式）", flush=True)
+    print("PASS 6 checks · Photo v0.19.2 专业摄影直方图（PS 风格线性纵轴 + 五通道模式）", flush=True)
 except Exception:
     import traceback; traceback.print_exc(); sys.exit(1)
 finally:

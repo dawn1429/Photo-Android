@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Photo v0.19.0 安卓独立联网检索验收（桌面 Chrome 手机视口 + 模拟原生异步 HTTP 桥 + 真实公网）：
+"""Photo v0.19.2 安卓独立联网检索验收（桌面 Chrome 手机视口 + 模拟原生异步 HTTP 桥 + 真实公网）：
 - 页面绝不请求 /api/search 或电脑服务；JS 仅通过 XianyingAndroid.httpGetText(手机网络桥) 获取公开 API/索引。
 - Wikimedia 官方 API 走直连、Pexels 走手机公开索引兜底；中文关键词「樱花」实际返回结果；图片经同源 /api/image 加载。
 - 自定义公开网页在端内抓取解析；即使旧壳暴露 getServerInfo/openServerSettings，图源设置页也不再出现推荐服务/电脑地址。
@@ -80,7 +80,7 @@ STUB = """(()=>{
  window.__nativeHttpCalls=[];window.__savedGallery=[];
  Object.defineProperty(window,'XianyingAndroid',{configurable:true,value:{
   isStandaloneOnline:function(){return true;},
-  getServerInfo:function(){return JSON.stringify({apiBase:'http://192.168.1.126:8765',defaultBase:'http://192.168.1.126:8765',version:'0.19.0'});},
+  getServerInfo:function(){return JSON.stringify({apiBase:'http://192.168.1.126:8765',defaultBase:'http://192.168.1.126:8765',version:'0.19.2'});},
   openServerSettings:function(){window.__pcSettingsRequested=(window.__pcSettingsRequested||0)+1;},
   getGalleryImageStatus:function(n,s){return JSON.stringify({ok:true,exists:false,count:0});},
   saveImageToGallery:function(n,m,b){return JSON.stringify({ok:true,name:n,bucket:'Pictures/Photo'});},
@@ -111,7 +111,7 @@ try:
     cdp.js("document.querySelector('[data-tab=\"discover\"]').click();true"); cdp.wait("!!document.querySelector('#discoverView')", 5, "discover view")
     cdp.wait("document.querySelectorAll('#discoverView .rec-card').length>0 && !document.querySelector('.disc-head .round-btn.spinning')", 30, "standalone discover results")
     state1 = cdp.js("(()=>{const calls=window.__nativeHttpCalls.map(c=>decodeURIComponent(c.url));const cards=[...document.querySelectorAll('#discoverView .rec-card')];const res=performance.getEntriesByType('resource').map(r=>r.name);return {version:XY.APP_VERSION,calls:calls,apiSearchRequests:res.filter(x=>x.includes('/api/search')).length,apiImageRequests:res.filter(x=>x.includes('/api/image')).length,cards:cards.length,loaded:[...document.querySelectorAll('#discoverView .rec-card img')].filter(i=>i.complete&&i.naturalWidth>0).length,titles:cards.slice(0,5).map(c=>c.dataset.title),sources:cards.slice(0,8).map(c=>c.querySelector('.rec-source')?.textContent),summary:document.querySelector('.rec-via')?.innerText||'',text:document.querySelector('#discoverView').innerText.slice(0,280)}})()")
-    assert state1["version"] == "0.19.0" and state1["apiSearchRequests"] == 0 and state1["cards"] > 0 and state1["loaded"] > 0, state1
+    assert state1["version"] == "0.19.2" and state1["apiSearchRequests"] == 0 and state1["cards"] > 0 and state1["loaded"] > 0, state1
     assert any("commons.wikimedia.org" in u for u in state1["calls"]), state1["calls"]
     assert any(("image.so.com" in u) or ("bing.com" in u) for u in state1["calls"]), state1["calls"]
     assert not any("/api/search" in u or "192.168.1.126" in u for u in state1["calls"]), state1["calls"]
@@ -122,6 +122,7 @@ try:
     cdp.js("(()=>{const e=document.getElementById('recQuery');const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;s.call(e,'樱花');e.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('recForm').requestSubmit();return true})()")
     cdp.wait(f"window.__nativeHttpCalls.slice({before_n}).some(c=>{{const u=decodeURIComponent(c.url);return u.includes('樱花')||(u.includes('cherry')&&u.includes('blossom'));}})", 10, "native bridge got translated Chinese query")
     cdp.wait("document.querySelectorAll('#discoverView .rec-card').length>0 && !document.querySelector('.disc-head .round-btn.spinning')", 30, "Chinese query results")
+    cdp.wait("[...document.querySelectorAll('#discoverView .rec-card img')].some(i=>i.complete&&i.naturalWidth>0)", 25, "Chinese query first image loaded")
     state2 = cdp.js("(()=>{const cards=[...document.querySelectorAll('#discoverView .rec-card')];return {cards:cards.length,titles:cards.slice(0,5).map(c=>c.dataset.title),loaded:cards.filter(c=>{const i=c.querySelector('img');return i&&i.complete&&i.naturalWidth>0}).length,query:document.getElementById('recQuery').value,newCalls:window.__nativeHttpCalls.slice(%d).map(c=>decodeURIComponent(c.url))}})()" % before_n)
     assert state2["query"] == "樱花" and state2["cards"] > 0 and state2["loaded"] > 0 and any(("樱花" in u) or ("cherry" in u and "blossom" in u) for u in state2["newCalls"]), state2
     cdp.shot("v019-02-standalone-sakura.png", .4)
@@ -139,7 +140,7 @@ try:
     assert not ui["card"] and not ui["btn"] and not ui["hasTitle"] and not ui["hasEdit"] and not ui["hasServer"] and not ui["hasPc"] and ui["hasStandalone"] and ui["pcRequested"] == 0 and len(ui["sources"]) >= 11, ui
     cdp.shot("v019-03-sources-no-pc-card.png", .3)
     print("✓ 图源设置页：已彻底删除『安卓版 · 推荐服务／修改电脑地址』；即使旧壳暴露服务信息也没有入口，文案明确手机自身网络独立联网", flush=True)
-    print("PASS 5 checks · Photo v0.19.0 安卓独立检索（无电脑服务依赖）", flush=True)
+    print("PASS 5 checks · Photo v0.19.2 安卓独立检索（无电脑服务依赖）", flush=True)
 except Exception:
     import traceback; traceback.print_exc(); sys.exit(1)
 finally:

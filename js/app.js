@@ -1,4 +1,4 @@
-/* Photo v0.19.0 · 四界面（片库 / 抽片 / 推荐 / 调色）液态玻璃 / 自定义图源 / 原位搜索与缩放 / 推荐图自动导入 / 安卓性能模式、邻图预加载、丝滑弹层、不支持格式降级与分享拖放（原生 JS） */
+/* Photo v0.19.2 · 四界面（片库 / 抽片 / 推荐 / 调色）液态玻璃 / 自定义图源 / 原位搜索与缩放 / 推荐图自动导入 / 安卓性能模式、邻图预加载、丝滑弹层、不支持格式降级与分享拖放（原生 JS） */
 (function () {
   'use strict';
   const XY = window.XY;
@@ -195,6 +195,7 @@
      可切换 RGB 复合 / 单通道 R / G / B / 明度 L；单通道独立缩放，便于看清各通道分布。 */
   let histData = null;
   let histMode = 'rgb';
+  let histDrawTimer = 0;
   const HIST_MODE_TITLES = { rgb: 'RGB COMPOSITE · 256 LEVELS', r: 'RED CHANNEL · 256 LEVELS', g: 'GREEN CHANNEL · 256 LEVELS', b: 'BLUE CHANNEL · 256 LEVELS', l: 'LUMA · 256 LEVELS' };
   function sampleHistogramData(img, key) {
     const nw = img.naturalWidth, nh = img.naturalHeight;
@@ -228,16 +229,16 @@
     return { key: key, bins: BINS, channels: channels, samples: samples,
       stats: { meanPct: sumLuma / samples / 255 * 100, lowPct: clipLow / samples * 100, highPct: clipHigh / samples * 100, levels: maxLuma - minLuma } };
   }
-  // PS 式纵轴：曲线高度与像素数量成线性关系，只把最高的约 2.5% 频档柔和截顶留白，绝大多数层次都能在纵向上展开。
+  // PS/ACR 式纵轴：严格线性且绝不截顶。以全部显示曲线的实际最大频数为峰，除以 0.90 得到纵轴上限：
+  // 最高峰恰好落在画布 90% 高度，顶部保留 10% 留白；任何频档都不会被 Math.min 截平，分布形状完整保留。
   function histogramAxisScale(series) {
-    const vals = [];
-    for (const arr of series) for (let i = 0; i < arr.length; i++) if (arr[i] > 0) vals.push(arr[i]);
-    if (!vals.length) return { displayMax: 1, topShare: 0 };
-    vals.sort((a, b) => a - b);
-    const displayMax = Math.max(1, vals[Math.min(vals.length - 1, Math.floor((vals.length - 1) * .975))]);
+    let peak = 0;
+    for (const arr of series) for (let i = 0; i < arr.length; i++) if (arr[i] > peak) peak = arr[i];
+    if (!(peak > 0)) return { displayMax: 1, topShare: 0, peakShare: 0 };
+    const displayMax = peak / .90, eps = 1e-9;
     let top = 0, total = 0;
-    for (const arr of series) for (let i = 0; i < arr.length; i++) { total++; if (arr[i] / displayMax >= .98) top++; }
-    return { displayMax: displayMax, topShare: top / Math.max(1, total) * 100 };
+    for (const arr of series) for (let i = 0; i < arr.length; i++) { total++; if (arr[i] >= displayMax * .995 - eps) top++; }
+    return { displayMax: displayMax, topShare: Math.max(0, top - series.length * 0) / Math.max(1, total) * 100, peakShare: peak / displayMax * 100 };
   }
   function renderHistogramPlot() {
     const canvas = document.getElementById('viewerHistogram');
@@ -263,7 +264,8 @@
     ctx.strokeStyle = 'rgba(207,229,246,.20)'; ctx.beginPath(); ctx.moveTo(L, B + .5); ctx.lineTo(R, B + .5); ctx.stroke();
     let series, displayMax, topShare;
     if (mode === 'rgb') {
-      series = [ch[0], ch[1], ch[2]];
+      // 亮度轮廓也参与上限计算，保证灰阶线与 RGB 共用同一线性刻度时同样永不触顶。
+      series = [ch[0], ch[1], ch[2], ch[3]];
       const sc = histogramAxisScale(series); displayMax = sc.displayMax; topShare = sc.topShare;
       const point = (arr, i) => [L + (i / (BINS - 1)) * pw, B - Math.min(1, arr[i] / displayMax) * ph];
       const curve = (arr, style, width, fillStyle) => {
@@ -301,9 +303,9 @@
     if (highlightBadge) { highlightBadge.classList.toggle('warn', st.highPct >= .05 && st.highPct < 1); highlightBadge.classList.toggle('alert', st.highPct >= 1); }
     canvas.dataset.drawn = '1'; canvas.dataset.bins = String(BINS); canvas.dataset.samples = String(histData.samples);
     canvas.dataset.mean = st.meanPct.toFixed(2); canvas.dataset.clipLow = st.lowPct.toFixed(3); canvas.dataset.clipHigh = st.highPct.toFixed(3); canvas.dataset.levels = String(st.levels);
-    canvas.dataset.mode = mode; canvas.dataset.displayMax = displayMax.toFixed(3); canvas.dataset.topShare = topShare.toFixed(2);
+    canvas.dataset.mode = mode; canvas.dataset.displayMax = displayMax.toFixed(3); canvas.dataset.topShare = topShare.toFixed(2); canvas.dataset.peakShare = (90).toFixed(1);
     const modeName = { rgb: 'RGB 复合', r: '红色通道', g: '绿色通道', b: '蓝色通道', l: '明度通道' }[mode];
-    canvas.setAttribute('aria-label', '256 级摄影直方图 · ' + modeName + '（纵向线性自适应，仅最高约2.5%频档截顶）。平均亮度 ' + st.meanPct.toFixed(1) + '%，暗部溢出 ' + lowText + '，高光溢出 ' + highText + '。');
+    canvas.setAttribute('aria-label', '256 级摄影直方图 · ' + modeName + '（严格线性纵轴，最高峰留白至90%，绝不截顶）。平均亮度 ' + st.meanPct.toFixed(1) + '%，暗部溢出 ' + lowText + '，高光溢出 ' + highText + '。');
   }
   function drawHistogram(mode) {
     const canvas = document.getElementById('viewerHistogram');
@@ -432,7 +434,7 @@
         '<button type="button" class="group-tool" data-group-delete="' + esc(g.id) + '" aria-label="删除分组 ' + esc(g.name) + '">' + icon('trash') + '</button></div>';
     }).join('');
     return '<div class="scrim drawer-scrim" data-action="closeDrawer"></div><aside class="drawer" id="drawer" aria-label="侧边栏">' +
-      '<div class="drawer-brand"><div class="brand-orb"><img class="brand-logo" src="icons/icon.svg?v=0.19.0" alt="Photo 标志"></div><div><h2>Photo</h2><small>PHOTO · PRISM DARKROOM</small></div></div>' +
+      '<div class="drawer-brand"><div class="brand-orb"><img class="brand-logo" src="icons/icon.svg?v=0.19.2" alt="Photo 标志"></div><div><h2>Photo</h2><small>PHOTO · PRISM DARKROOM</small></div></div>' +
       '<button type="button" class="solid-btn import-primary" data-action="import">' + icon('plus') + '导入照片</button>' +
       '<p class="drawer-privacy">' + icon('lock') + '只读取你选中的照片 · 仅保存在本机</p>' +
       '<div class="drawer-rule"></div><nav class="cat-list drawer-scroll collection-list"><div class="collection-head"><span class="drawer-label">分类与分组</span><button type="button" class="group-new-btn" data-action="groupNew">' + icon('plus') + '新建分组</button></div>' + rows +
@@ -870,6 +872,7 @@
     $app.innerHTML = '<div class="ambient"></div>' + main + (S.ui.select.active ? renderSelectionBar() : renderDock()) + extra;
     animateDockPill();
     $app.classList.toggle('overlay-open', !!(S.ui.classify || S.ui.batch || S.ui.modal || S.ui.appearanceDraft || S.ui.groupDialog || (S.ui.tab === 'viewer' && S.ui.viewer.sheet)));
+    $app.classList.toggle('viewer-panel-open', !!(S.ui.tab === 'viewer' && S.ui.viewer.sheet));
     const renderedView = $app.querySelector('.view');
     if (renderedView && S.ui.tab !== lastRenderedTab) {
       const changed = !!lastRenderedTab;
@@ -887,7 +890,11 @@
         applyViewerZoom(false);
         if (!vimg.complete || !vimg.naturalWidth) vimg.addEventListener('load', () => { if (S.ui.tab === 'viewer') applyViewerZoom(false); }, { once: true });
       }
-      if (S.ui.viewer.sheet === 'info') requestAnimationFrame(drawHistogram);
+      if (S.ui.viewer.sheet === 'info') {
+        // 等详情面板入场动画完成后再做 768px 采样与 256 档重绘，避免在首帧同时做重计算导致卡顿。
+        clearTimeout(histDrawTimer);
+        histDrawTimer = setTimeout(() => { if (S.ui.tab === 'viewer' && S.ui.viewer.sheet === 'info') drawHistogram(); }, 340);
+      }
     }
     if (S.ui.select.active && S.ui.select.source === 'library') scheduleGalleryProbe();
     // 保持“下滑批注”之后的滚动位置在底部面板
@@ -1071,6 +1078,7 @@
     noteComposing = false;
     const initialNote = kind === 'note' && fresh ? (S.items.has(fresh.id) ? (fresh.note || '') : (failedNoteDrafts.get(fresh.id) || '')) : '';
     v.sheet = kind; v.noteEditing = false; v.noteDraft = initialNote; v.zoom = 1; v.panX = 0; v.panY = 0;
+    if (kind === 'info') histData = null;
     renderApp();
   }
   function finishCloseSheet() {
@@ -2321,7 +2329,8 @@
       if ((panel || (stage && e.target.closest('button,a,input,textarea') === null)) && e.target.closest('button,a') === null && (!field || canDragFromField)) {
         const node = document.querySelector('.viewer-docked');
         if (node) {
-          panelDrag = { id: e.pointerId, node, y: e.clientY, t: performance.now(), moved: false };
+          const scrollEl = panel || node.querySelector('.viewer-panel');
+          panelDrag = { id: e.pointerId, node, panel: scrollEl, y: e.clientY, lastY: e.clientY, startScrollTop: scrollEl ? scrollEl.scrollTop : 0, pulling: false, pullBase: e.clientY, t: performance.now(), moved: false };
           try { $app.setPointerCapture(e.pointerId); } catch (_) { /* noop */ }
           return;
         }
@@ -2414,12 +2423,34 @@
       return;
     }
     if (panelDrag && panelDrag.id === e.pointerId) {
-      const dy = e.clientY - panelDrag.y;
-      if (dy > 4) panelDrag.moved = true;
-      if (dy > 0) {
-        panelDrag.node.style.transition = 'none';
-        panelDrag.node.style.transform = 'translate3d(0,' + (dy * .96) + 'px,0)';
+      const pd = panelDrag, panel = pd.panel, step = e.clientY - pd.lastY; pd.lastY = e.clientY;
+      if (panel) {
+        if (!pd.pulling) {
+          if (step < 0) {
+            // 手指上滑：向下浏览详情（scrollTop 增加），面板本身不移动。
+            pd.moved = true; panel.scrollTop = Math.min(panel.scrollHeight, panel.scrollTop - step);
+            pd.node.style.transition = ''; pd.node.style.transform = '';
+            if (e.cancelable) e.preventDefault(); return;
+          }
+          if (step > 0 && panel.scrollTop > 0) {
+            // 手指下滑时先把已经滚下去的内容滚回顶部，不立即拖走面板。
+            pd.moved = true; panel.scrollTop = Math.max(0, panel.scrollTop - step);
+            if (e.cancelable) e.preventDefault(); return;
+          }
+          if (step <= 0) return;
+          // 已经位于内容顶部仍继续下拉：进入下拉关闭。
+          // 基准取本次移动之前的位置，保留已经发生的下拉步长（兼容一次事件就滑出阈值的手势）。
+          pd.pulling = true; pd.pullBase = e.clientY - step;
+        }
+        const pull = e.clientY - pd.pullBase;
+        if (pull <= 0) { pd.pulling = false; pd.pullBase = e.clientY; pd.node.style.transition = 'none'; pd.node.style.transform = ''; return; }
+        if (pull > 4) pd.moved = true;
+        if (pull > 0) {
+          pd.node.style.transition = 'none';
+          pd.node.style.transform = 'translate3d(0,' + (pull * .96) + 'px,0)';
+        }
       }
+      if (e.cancelable) e.preventDefault();
       return;
     }
     if (sourceDrag && sourceDrag.id === e.pointerId) {
@@ -2562,18 +2593,19 @@
     }
     if (panelDrag && panelDrag.id === e.pointerId) {
       const pd = panelDrag; panelDrag = null;
-      const dy = e.clientY - pd.y;
-      if (dy > 34) {
+      const pull = pd.pulling ? e.clientY - pd.pullBase : 0;
+      if (pull > 34) {
         // 下滑关闭：面板顺着手指滑出，同时照片平滑回到全屏，再落地状态。
         const root = document.getElementById('viewerView');
         commitNoteDraft();
         const ae = document.activeElement; if (ae && typeof ae.blur === 'function') ae.blur();
-        if (root) root.classList.add('panel-closing');
+        // 拖拽关闭：父层从手指当前位置继续滑出；专用类禁用子面板的 CSS 关闭动画，避免两套动画互相抢 transform。
+        if (root) root.classList.add('panel-closing', 'panel-dragging-close');
         pd.node.style.transition = 'transform .22s cubic-bezier(.32,.72,.24,1),opacity .2s ease';
         pd.node.style.transform = 'translate3d(0,106%,0)'; pd.node.style.opacity = '.12';
         suppressClick = true; setTimeout(() => { suppressClick = false; }, 340);
         setTimeout(() => { finishCloseSheet(); }, 230);
-      } else {
+      } else if (pd.pulling) {
         pd.node.style.transition = 'transform .3s cubic-bezier(.16,1,.3,1)';
         pd.node.style.transform = '';
         setTimeout(() => { if (pd.node.isConnected) pd.node.style.transition = ''; }, 310);
@@ -2846,7 +2878,7 @@
       $app.innerHTML = '<div class="viewer-empty" style="position:absolute;inset:0"><div class="empty-orb">' + icon('info') + '</div><strong>本机片库没有打开</strong><p>' + esc(err && err.message ? err.message : '未知错误') + '<br>请刷新页面再试，或检查浏览器是否禁用了本机存储。</p></div>';
     }
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-    window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=0.19.0').catch(() => { /* 本地开发可无 SW */ }));
+    window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=0.19.2').catch(() => { /* 本地开发可无 SW */ }));
     }
   }
   init();

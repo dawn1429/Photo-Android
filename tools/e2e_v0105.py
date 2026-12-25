@@ -85,7 +85,7 @@ try:
     cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": stub})
     cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && [...document.querySelectorAll('#libGrid .tile img')].every(i=>i.complete&&i.naturalWidth>0)", 30, "seed library")
-    assert cdp.js("XY.APP_VERSION") == "0.19.0"
+    assert cdp.js("XY.APP_VERSION") == "0.19.2"
     def click_tile(title):
         ok = cdp.js("[...document.querySelectorAll('#libGrid .tile')].find(e=>e.dataset.title===%s)?.click() ?? false; true" % json.dumps(title, ensure_ascii=False))
         time.sleep(.16)
@@ -139,8 +139,10 @@ try:
     cdp.js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true,cancelable:true}));true")
     cdp.wait("!!document.querySelector('.viewer-docked .viewer-panel')", 4, "info dock")
     p_anim = animate_out(".viewer-docked .viewer-panel"); s_anim = animate_out("#viewerStage")
-    assert "viewerPanelUp" in p_anim["name"] and p_anim["dur"] >= .35, p_anim
-    assert "viewerStageDock" in s_anim["name"] and s_anim["dur"] >= .3, s_anim
+    # v0.19.2：详情/批注面板改为轻量 GPU translate3d 入场，时长 0.3s，避免大滚动面板 scale/opacity 重栅格化卡顿。
+    assert p_anim["name"] == "viewerPanelUpSoft" and p_anim["dur"] >= .28, p_anim
+    # 安卓轻量模式：照片让位不再逐帧动画 top/bottom/padding，由面板位移完成跟手过渡，避免布局动画卡顿。
+    assert s_anim["name"] == "none", s_anim
     assert cdp.js("window.XianyingBack() === true")
     assert cdp.js("document.getElementById('viewerView').classList.contains('panel-closing')") is True
     cdp.wait("!document.querySelector('.viewer-docked')", 3, "info dock closed after animation")
@@ -254,7 +256,7 @@ try:
     supported = cdp.js("['a.jpg','b.jpeg','c.png','d.webp','e.gif','f.bmp','a.dng','b.cr2','c.cr3','d.nef','e.arw','f.orf','g.raf','h.rw2'].map(n=>XY.Media.isSupportedFile({name:n,type:''}))")
     rejected = cdp.js("['a.svg','b.heic','c.tiff','d.avif'].map(n=>XY.Media.isSupportedFile({name:n,type:''}))")
     assert all(supported) and not any(rejected), (supported, rejected)
-    print("PASS 7 checks · Photo v0.19.0 综合验收", flush=True)
+    print("PASS 7 checks · Photo v0.19.2 综合验收", flush=True)
 except Exception:
     import traceback; traceback.print_exc(); sys.exit(1)
 finally:

@@ -976,9 +976,22 @@ public class MainActivity extends Activity {
         return "application/octet-stream";
     }
 
+    /** Android WebResourceResponse 的 reasonPhrase 只接受可见 ASCII；本地中文错误说明放响应体，状态短语必须净化，否则会抛 IllegalArgumentException 使应用崩溃。 */
+    private static String asciiReason(String raw, int code) {
+        String fallback = code >= 400 ? "Error" : "OK";
+        if (raw == null) return fallback;
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < raw.length() && out.length() < 80; i++) {
+            char c = raw.charAt(i);
+            if (c >= 32 && c <= 126) out.append(c);
+        }
+        String s = out.toString().trim();
+        return s.isEmpty() ? fallback : s;
+    }
+
     private static WebResourceResponse plainError(int code, String reason) {
         byte[] bytes = reason.getBytes(StandardCharsets.UTF_8);
-        return new WebResourceResponse("text/plain", "utf-8", code, reason, noStoreHeaders(), new ByteArrayInputStream(bytes));
+        return new WebResourceResponse("text/plain", "utf-8", code, asciiReason(reason, code), noStoreHeaders(), new ByteArrayInputStream(bytes));
     }
 
     private static Map<String, String> noStoreHeaders() {
@@ -1147,7 +1160,7 @@ public class MainActivity extends Activity {
                 }
                 String reason = connection.getResponseMessage();
                 if (reason == null || reason.isEmpty()) reason = "OK";
-                return new WebResourceResponse(mime, charset, code, reason, noStoreHeaders(), wrapped);
+                return new WebResourceResponse(mime, charset, code, asciiReason(reason, code), noStoreHeaders(), wrapped);
             }
             return plainError(502, "远端图片重定向次数过多");
         } catch (Exception e) {

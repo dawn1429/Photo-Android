@@ -1,18 +1,27 @@
-# Photo Android APK · 安装与构建（v0.19.0）
+# Photo Android APK · 安装与构建（v0.19.2）
 
-版本：`0.19.0`（versionCode `190`） · 包名：`com.xianying.darkroom` · 桌面名：**Photo（安卓版）**
+版本：`0.19.2`（versionCode `192`） · 包名：`com.xianying.darkroom` · 桌面名：**Photo（安卓版）**
 
-安装包：[`dist/Photo-v0.19.0-android.apk`](../dist/Photo-v0.18.0-android.apk)
+安装包：[`dist/Photo-v0.19.2-android.apk`](../dist/Photo-v0.18.0-android.apk)
 
-- 大小：1,316,794 字节（约 1.26 MB）
-- SHA-256：`3A43908C77990EF8F9993DFE953E4C5E6B6CDF0FBDAB4617E96E83CE5FD01D76`
-- 校验文件：[`dist/Photo-v0.19.0-android.sha256`](../dist/Photo-v0.18.0-android.sha256)
+- 大小：1,318,366 字节（约 1.26 MB）
+- SHA-256：`A54FEE8686C58CE712D8F68B65795C38B3EAF30D571FA39DA1531D46BE0E88E4`
+- 校验文件：[`dist/Photo-v0.19.2-android.sha256`](../dist/Photo-v0.18.0-android.sha256)
 - 签名：本地发布密钥 RSA 2048，APK Signature Scheme v2 验签通过（证书 SHA-256 `77bcba1341ece454efa3a2d2ae8631eb67ac84a27bb13a88a66979f633d792da`，与旧版相同），`zipalign -c 4` 通过；可覆盖升级并保留数据
 - 系统要求：Android 8.0+（minSdk 26，targetSdk 34，compileSdk 35）
 - 构建：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\build_android.ps1 -Variant release`（便携 JDK17/Gradle 8.9/Android SDK 35）
 - 包内 `assets/www` 32 个资源与当前工作区逐个 SHA-256 一致
 
-## v0.19.0：安卓独立联网检索 · PS 风格直方图 · 删除电脑服务配置
+## v0.19.2：推荐闪退修复 · 直方图零截顶 · 详情滚动 · 面板下滑关闭与顺滑动画
+
+- 原生 WebResourceResponse 中文 reasonPhrase 导致推荐页加载失败图片时崩溃 → ASCII 净化，真机复测稳定。
+- 直方图改为真实最大值/0.90 严格线性纵轴，90%峰值留白、绝不截平。
+- 详情可上下滑，批注/详情均可下滑关闭；面板仅 GPU 位移、入场后才采样直方图、暂停背景呼吸。
+- 全量18脚本通过（含新增 e2e_panel_v0192 PASS4）。APK 1,318,366B SHA-256 `A54FEE8686C58CE712D8F68B65795C38B3EAF30D571FA39DA1531D46BE0E88E4`。详见 [`v0.19.2修复说明.md`](v0.19.2修复说明.md)。
+
+---
+
+v0.19.0 历史记录：安卓独立联网检索 · PS 风格直方图 · 删除电脑服务配置
 
 - 原生异步 HTTP 文本桥 + 手机直连 /api/image；推荐检索不再依赖电脑 server.py。
 - 外观/图源页彻底删除「安卓版 · 推荐服务／修改电脑地址」；旧 getServerInfo 不再显示。

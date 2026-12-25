@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Photo v0.19.0 横屏跟随 + 抽片双指 90° 旋转验收（桌面 Chrome 手机视口 + native-android）。
+"""Photo v0.19.2 横屏跟随 + 抽片双指 90° 旋转验收（桌面 Chrome 手机视口 + native-android）。
 覆盖：视口横竖切换后应用铺满、片库自动列数、抽片布局、双指顺/逆时针旋转、旋转持久化、旋转后缩放。
 """
 import base64, json, shutil, subprocess, sys, time, urllib.request
@@ -76,11 +76,11 @@ try:
     if not page: raise RuntimeError("Chrome did not start")
     cdp = CDP(page["webSocketDebuggerUrl"]); cdp.send("Page.enable"); cdp.send("Runtime.enable")
     cdp.metrics(390, 844); cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
-    stub = """Object.defineProperty(window,'XianyingAndroid',{configurable:true,value:{getServerInfo:function(){return JSON.stringify({apiBase:'http://127.0.0.1:8765',defaultBase:'http://127.0.0.1:8765',version:'0.19.0'});},openServerSettings:function(){},getIncomingImages:function(){return '[]';},ackIncomingImage:function(){},saveImageToGallery:function(n,m,b){return JSON.stringify({ok:true,name:n,bucket:'Pictures/Photo'});}}});"""
+    stub = """Object.defineProperty(window,'XianyingAndroid',{configurable:true,value:{getServerInfo:function(){return JSON.stringify({apiBase:'http://127.0.0.1:8765',defaultBase:'http://127.0.0.1:8765',version:'0.19.2'});},openServerSettings:function(){},getIncomingImages:function(){return '[]';},ackIncomingImage:function(){},saveImageToGallery:function(n,m,b){return JSON.stringify({ok:true,name:n,bucket:'Pictures/Photo'});}}});"""
     cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": stub})
     cdp.send("Page.navigate", {"url": BASE}); cdp.send("Page.bringToFront")
     cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && !document.querySelector('#libGrid .tile.pending')", 30, "seed library")
-    assert cdp.js("XY.APP_VERSION") == "0.19.0"
+    assert cdp.js("XY.APP_VERSION") == "0.19.2"
     p0 = cdp.js("({w:innerWidth,h:innerHeight,cols:document.getElementById('libGrid').dataset.cols,phone:document.querySelector('.phone').getBoundingClientRect().width})")
     assert p0["w"] == 390 and p0["h"] == 844 and p0["cols"] == "3" and p0["phone"] == 390, p0
     print("✓ 竖屏基线：390×844，片单 3 列，应用宽 390", flush=True)
@@ -141,7 +141,7 @@ try:
     back = cdp.js("({w:document.querySelector('.phone').getBoundingClientRect().width,h:document.querySelector('.phone').getBoundingClientRect().height,cols:document.getElementById('libGrid').dataset.cols})")
     assert back["w"] == 390 and back["h"] == 844 and back["cols"] == "3", back
     print("✓ 转回竖屏：应用恢复 390×844，片库自动回到 3 列", flush=True)
-    print("PASS 6 checks · Photo v0.19.0 横屏跟随 + 双指 90° 旋转", flush=True)
+    print("PASS 6 checks · Photo v0.19.2 横屏跟随 + 双指 90° 旋转", flush=True)
 except Exception:
     import traceback; traceback.print_exc(); sys.exit(1)
 finally:

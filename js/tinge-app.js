@@ -1,4 +1,4 @@
-/* Photo v0.19.0 · 调色（追色 / 调整 / 裁剪）界面与渲染管线 —— Photo 的第四个主界面
+/* Photo v0.19.2 · 调色（追色 / 调整 / 裁剪）界面与渲染管线 —— Photo 的第四个主界面
  *
  * 产品逻辑：
  *   · 照片 A（待调色照片）由本界面的「导入照片」临时选入，只在内存中处理（导入后不再提供换照片，用左上角×放弃回空状态）：
@@ -21,7 +21,7 @@
   document.body.appendChild(host);
   const root = host.attachShadow({ mode: 'open' });
   const styleLink = document.createElement('link');
-  styleLink.rel = 'stylesheet'; styleLink.href = 'css/tinge.css?v=0.19.0';
+  styleLink.rel = 'stylesheet'; styleLink.href = 'css/tinge.css?v=0.19.2';
   root.appendChild(styleLink);
   const mount = document.createElement('div');
   mount.innerHTML = window.TINGE_SHELL || '';

@@ -299,3 +299,21 @@ html.native-android .viewer-unsupported{background:#111f2d;border-color:rgba(var
   .hist-title small{display:inline!important}
 }
 @media (prefers-reduced-motion:reduce){.hist-tab{transition:none!important}}
+
+/* v0.19.1：详情面板可上下拖动滚动；仅滚动条变细不抢内容宽度。 */
+.viewer-docked .info-sheet{scrollbar-width:thin;scrollbar-color:rgba(var(--tint),.42) transparent;overscroll-behavior:contain}
+.viewer-docked .info-sheet::-webkit-scrollbar{width:4px}
+.viewer-docked .info-sheet::-webkit-scrollbar-track{background:transparent}
+.viewer-docked .info-sheet::-webkit-scrollbar-thumb{background:rgba(var(--tint),.38);border-radius:2px}
+
+/* v0.19.2：详情/批注面板轻量顺滑出入场。仅做 translate3d，不再对含滚动内容的整块面板做 scale/opacity 重栅格化。 */
+.viewer-docked .viewer-panel{animation:viewerPanelUpSoft .3s cubic-bezier(.2,.8,.2,1) both;will-change:transform;backface-visibility:hidden}
+@keyframes viewerPanelUpSoft{from{transform:translate3d(0,34px,0)}to{transform:translate3d(0,0,0)}}
+.viewer-view.panel-closing .viewer-docked .viewer-panel{animation:viewerPanelDownSoft .22s cubic-bezier(.32,0,.67,1) both!important;will-change:transform;opacity:1!important}
+.viewer-view.panel-dragging-close .viewer-docked .viewer-panel{animation:none!important;opacity:1!important;will-change:auto}
+@keyframes viewerPanelDownSoft{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,105%,0)}}
+/* 安卓端照片让位不做逐帧 top/bottom/padding 布局动画，面板与背景呼吸不同时抢 GPU，手感更顺。 */
+html.native-android .phone .viewer-view .viewer-stage{transition:none!important}
+html.native-android .phone .viewer-view.has-panel .viewer-stage,
+html.native-android .phone .viewer-view.panel-closing .viewer-stage{animation:none!important;transition:none!important}
+html.native-android .phone.viewer-panel-open .ambient{animation:none!important;transition:none!important}

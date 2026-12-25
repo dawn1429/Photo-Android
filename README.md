@@ -9,9 +9,9 @@
 | 项目 | 信息 |
 |---|---|
 | 应用名 / 平台 | **Photo 安卓版** · Android 8.0+（minSdk 26 / targetSdk 34） |
-| 最新版本 | **v0.19.0**（versionCode 190） |
-| 安装包 | [`dist/Photo-v0.19.0-android.apk`](dist/Photo-v0.19.0-android.apk) · 1,316,794 字节（约 1.26 MB） |
-| SHA-256 | `3A43908C77990EF8F9993DFE953E4C5E6B6CDF0FBDAB4617E96E83CE5FD01D76` |
+| 最新版本 | **v0.19.2**（versionCode 192） |
+| 安装包 | [`dist/Photo-v0.19.2-android.apk`](dist/Photo-v0.19.2-android.apk) · 1,318,366 字节（约 1.26 MB） |
+| SHA-256 | `A54FEE8686C58CE712D8F68B65795C38B3EAF30D571FA39DA1531D46BE0E88E4` |
 | 签名 / 对齐 | APK Signature Scheme v2 验签通过 · `zipalign -c 4` 通过 |
 | 包名 | `com.xianying.darkroom`（应用名 `Photo`） |
 
@@ -33,7 +33,7 @@
 
 ### 1. 手机直接安装
 
-1. 下载 [`Photo-v0.19.0-android.apk`](dist/Photo-v0.19.0-android.apk) 到 Android 手机。
+1. 下载 [`Photo-v0.19.2-android.apk`](dist/Photo-v0.19.2-android.apk) 到 Android 手机。
 2. 允许「安装未知来源应用」，完成系统安装验证即可安装。
 3. 打开后即可离线使用片库/抽片/调色/外观/直方图；在线推荐直接使用手机自己的网络，无需再配置电脑服务。
 
@@ -48,7 +48,7 @@ python server.py --port 8765 --host 0.0.0.0
 - 电脑浏览器打开 <http://127.0.0.1:8765/>；这是桌面开发模式的 `/api/search` 兼容路径。**安卓 APK 不需要它，也不会访问任何电脑地址。**
 - 不能用 `python -m http.server` 代替，推荐/代理需要 `/api/search`、`/api/image` 端点。
 - 桌面开发模式下在线检索由 `server.py` 发起；安卓端由手机自己联网。
-- 页面壳缓存为 `photo-shell-v0.19.0`；若浏览器仍显示旧版，刷新一次。
+- 页面壳缓存为 `photo-shell-v0.19.2`；若浏览器仍显示旧版，刷新一次。
 
 ### 3. 从源码构建 Android APK
 
@@ -63,11 +63,22 @@ python server.py --port 8765 --host 0.0.0.0
 | `android/` | Android 原生 WebView 壳：相册/文件选择器、分享/拖放桥、MediaStore 保存相册、`fullSensor` 横竖屏、资源同步 |
 | `server.py` `assets/` | 本地静态服务、推荐检索与图片代理、演示图片 |
 | `dist/` | 只保留最新安卓版 APK 与其 `.sha256` |
-| `docs/` | 各版本实现与真机验收说明（v0.8–v0.19.0） |
+| `docs/` | 各版本实现与真机验收说明（v0.8–v0.19.2） |
 | `tools/` `tests/` | 自动回归脚本、构建与图标生成脚本；大体积 DNG 私有样张不随仓库发布 |
 | `screenshots/` | 精选桌面验收与安卓真机截图 |
 
-## 最新更新 v0.19.0
+## 最新更新 v0.19.2
+
+- **修复推荐页闪退**：真机抓到 `WebResourceResponse` 的 `reasonPhrase can't contain non-ASCII characters`。图片失败的中文错误原因/远端非 ASCII 状态短语统一经 `asciiReason` 净化，中文说明只放响应体；真机复测推荐页 80 张结果、12 个图源等待16秒进程稳定、无崩溃。
+- **直方图彻底不截顶**：删除百分位截断，纵轴上限 = 全部实际曲线（RGB 复合含亮度 L）真实最大频数 ÷ 0.90。最高峰永久位于90%高度，顶部10%留白，零硬截断、纯线性；`topShare=0`，真机实拍多峰曲线无一触顶。
+- **详情面板可上下滑动**：手指上滑滚动内容、下方来源/分组/标签/收起提示全部可看；下滑先滚回顶部，顶部继续下拉超过34px关闭。细滚动条提示可滚。
+- **详情/批注下滑关闭恢复**：保留首个滑动步长；拖拽关闭父层从手指当前位置继续滑出，专用 `panel-dragging-close` 禁用子面板 CSS 动画防抢位移。
+- **开合动画顺滑**：直方图重采样延后到340ms入场后；面板仅做 `viewerPanelUpSoft` 0.3s GPU translate3d，不再 scale/opacity 重栅格化；安卓端去掉照片让位的逐帧布局动画；仅抽片面板开放时暂停背景呼吸。
+- **验收**：全量 **18 个脚本通过**（新增 `e2e_panel_v0192.py` PASS4、hist PASS6、v09 PASS7、standalone PASS5等）；旧动效断言同步为轻量动画。
+- APK `Photo-v0.19.2-android.apk` **1,318,366 字节**，versionCode192，SHA-256 `A54FEE8686C58CE712D8F68B65795C38B3EAF30D571FA39DA1531D46BE0E88E4`；v2验签/zipalign/包内源码一致。详见 [`docs/v0.19.2修复说明.md`](docs/v0.19.2修复说明.md)。
+
+### v0.19.0：手机独立联网检索、移除电脑服务配置（历史）
+
 
 - **安卓独立联网检索**：新增原生异步 `httpGetText` 桥与直连 `/api/image` 手机代理；`providers.js` 直连 Wikimedia/Openverse/Unsplash/Flickr，无匿名直连或失败时经手机网络走 360/Bing 公开图片索引；自定义网页端内解析；所有内置图源可在任何有网的手机上单独运行。
 - **删除电脑服务配置**：彻底移除推荐图源页「安卓版 · 推荐服务」「修改电脑地址」按钮、相关 JS/Java 配置与提示；旧壳残留 getServerInfo 不再显示或调用。
