@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Photo v0.21.0 追色交互专项：自动匹配、肤色优化开关、相册临时参考不入库、PNG/JPG导出、参考条尽头不误翻页。"""
+"""Photo v0.22.0 追色交互专项：自动匹配、肤色优化开关、相册临时参考不入库、PNG/JPG导出、参考条尽头不误翻页。"""
 import base64,json,shutil,subprocess,sys,time,urllib.request
 from pathlib import Path
 import websocket
@@ -51,7 +51,7 @@ try:
     if not page: raise RuntimeError('chrome start failed')
     cdp=CDP(page['webSocketDebuggerUrl']); cdp.send('Page.enable'); cdp.send('Runtime.enable'); cdp.send('DOM.enable'); cdp.send('Emulation.setDeviceMetricsOverride',{'width':390,'height':844,'deviceScaleFactor':2,'mobile':False})
     stub="""window.__savedGallery=[];window.XianyingAndroid={getServerInfo:function(){return '{}';},openServerSettings:function(){},getIncomingImages:function(){return '[]';},ackIncomingImage:function(){},saveImageToGallery:function(n,m,b){window.__savedGallery.push({name:n,mime:m,len:b.length,head:b.slice(0,64)});return JSON.stringify({ok:true,name:n,bucket:'Pictures/Photo'});},getGalleryImageStatus:function(n,s){return JSON.stringify({exists:false});}};"""
-    cdp.send('Page.addScriptToEvaluateOnNewDocument',{'source':stub}); cdp.send('Page.navigate',{'url':BASE}); cdp.send('Page.bringToFront'); cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && !!window.Tinge",30,'seed'); assert cdp.js('XY.APP_VERSION')=='0.21.0'
+    cdp.send('Page.addScriptToEvaluateOnNewDocument',{'source':stub}); cdp.send('Page.navigate',{'url':BASE}); cdp.send('Page.bringToFront'); cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && !!window.Tinge",30,'seed'); assert cdp.js('XY.APP_VERSION')=='0.22.0'
     cdp.js("document.querySelector('.dock-btn[data-tab=\"tinge\"]').click();true"); cdp.wait("window.Tinge.isActive() && !document.querySelector('#tingeLayer').shadowRoot.querySelector('#phone').classList.contains('empty')===false",8,'tinge empty')
     actions=cdp.js("(()=>{const sr=document.querySelector('#tingeLayer').shadowRoot;return {labels:[...sr.querySelectorAll('.auto-actions .auto-pill')].map(b=>b.textContent.trim()),skin:sr.querySelector('#skinToggleBtn').classList.contains('on'),fmt:sr.querySelector('#formatBtn').textContent.trim(),auto:sr.querySelector('#autoStrengthBtn').getAttribute('aria-pressed')}})()")
     assert actions['labels']==['自动','肤色','相册','PNG'] and actions['skin'] and actions['fmt']=='PNG' and actions['auto']=='false',actions
@@ -72,7 +72,7 @@ try:
     before=cdp.js("(()=>{const sr=document.querySelector('#tingeLayer').shadowRoot;return {l:sr.querySelector('#lumaOut').textContent,c:sr.querySelector('#chromaOut').textContent,pix:sr.querySelector('#viewCanvas').getContext('2d').getImageData(200,300,1,1).data.join(',')}})()")
     cdp.js("document.querySelector('#tingeLayer').shadowRoot.querySelector('#autoStrengthBtn').click();true"); time.sleep(.35)
     auto=cdp.js("(()=>{const sr=document.querySelector('#tingeLayer').shadowRoot;return {on:sr.querySelector('#autoStrengthBtn').classList.contains('on'),l:sr.querySelector('#lumaOut').textContent,c:sr.querySelector('#chromaOut').textContent,toast:sr.querySelector('#toast').textContent,skin:sr.querySelector('#skinToggleBtn').classList.contains('on')}})()")
-    assert auto['on'] and auto['l']=='60%' and auto['c']=='76%' and '自动匹配' in auto['toast'] and '人像保守' in auto['toast'],auto
+    assert auto['on'] and auto['l']=='60%' and auto['c']=='84%' and '自动匹配' in auto['toast'] and '人像保守' in auto['toast'],auto
     cdp.shot('01-auto-skin-actions.png',.15)
     print(f"✓ 自动匹配：竖幅肤色人像自动推荐 光感 {auto['l']} / 色感 {auto['c']}（默认 {before['l']}/{before['c']}），提示「{auto['toast']}」，`自动` 胶囊高亮；手调滑杆会自动退回手动状态",flush=True)
     # 肤色优化开关：关闭后重新渲染，肤色相关像素改变；再开恢复
@@ -94,6 +94,17 @@ try:
     pg=cdp.js("(()=>{const sr=document.querySelector('#tingeLayer').shadowRoot;return {tab:sr.querySelector('#phone').dataset.tab,transform:sr.querySelector('#pagerTrack').style.transform||'',scroll:sr.querySelector('#styleStrip').scrollLeft,max:sr.querySelector('#styleStrip').scrollWidth-sr.querySelector('#styleStrip').clientWidth}})()")
     assert pg['tab']=='style' and pg['transform'] in ('','translate3d(0px, 0px, 0px)') and pg['scroll']>=pg['max']-2,pg
     print('✓ 参考条尽头防误触：拖过最右端 scrollLeft',round(pg['scroll']),'/',round(pg['max']),'，仍停留追色页（tab=style，pager未移动），不再自动翻到调整页',flush=True)
+    # 从「全部片库」选靠后的参考：底部横条自动滚到选中卡并高亮约2秒
+    cdp.js("(()=>{const sr=document.querySelector('#tingeLayer').shadowRoot;sr.querySelector('#styleStrip').scrollLeft=0;sr.querySelector('#openLibBtn').click();return true})()")
+    cdp.wait("!document.querySelector('#tingeLayer').shadowRoot.querySelector('#libLayer').hidden",3,'library layer open')
+    picked=cdp.js("(()=>{const sr=document.querySelector('#tingeLayer').shadowRoot,list=[...sr.querySelectorAll('#libGrid .lib-card')],b=list[list.length-1];const id=b.dataset.ref;b.click();return id})()")
+    cdp.wait("(()=>{const sr=document.querySelector('#tingeLayer').shadowRoot;return sr.querySelector('#styleStrip .style-card.on')?.dataset.ref===%s})()" % json.dumps(picked),5,'late reference active')
+    time.sleep(.55)
+    reveal=cdp.js("(()=>{const sr=document.querySelector('#tingeLayer').shadowRoot,st=sr.querySelector('#styleStrip'),c=st.querySelector('.style-card.on'),s=st.getBoundingClientRect(),r=c.getBoundingClientRect();return {same:c.dataset.ref===%s,visible:r.left>=s.left-1&&r.right<=s.right+1,flash:c.classList.contains('just-picked'),scroll:st.scrollLeft}})()" % json.dumps(picked))
+    assert reveal['same'] and reveal['visible'] and reveal['flash'] and reveal['scroll']>20,reveal
+    cdp.shot('02-ref-selected-auto-scroll.png',.15)
+    time.sleep(2.05); assert not cdp.js("document.querySelector('#tingeLayer').shadowRoot.querySelector('#styleStrip .just-picked')"), '2s highlight should clear'
+    print('✓ 靠后参考自动定位：从全部片库选最后一张后，底部参考条 scrollLeft',round(reveal['scroll']),'自动滚到选中卡，✓ 与 just-picked 高亮可见并在2秒后消失',flush=True)
     # 导出格式切换：默认PNG保持；切JPG后导出为 image/jpeg、.jpg、JPEG头
     cdp.js("document.querySelector('#tingeLayer').shadowRoot.querySelector('#formatBtn').click();true"); time.sleep(.12)
     fmt=cdp.js("(()=>{const sr=document.querySelector('#tingeLayer').shadowRoot;return {btn:sr.querySelector('#formatBtn').textContent.trim(),toast:sr.querySelector('#toast').textContent}})()"); assert fmt['btn']=='JPG' and 'JPEG 93%' in fmt['toast'],fmt
@@ -102,7 +113,7 @@ try:
     cdp.js("document.querySelector('#tingeLayer').shadowRoot.querySelector('#formatBtn').click();true")
     assert cdp.js("document.querySelector('#tingeLayer').shadowRoot.querySelector('#formatBtn').textContent.trim()")=='PNG'
     print('✓ 导出格式可选：默认仍无损PNG；切JPG后导出',sv['name'],'· image/jpeg · 体积',round(sv['len']*0.75/1024),'KB（JPEG头 FFD8FF）；再点可切回PNG',flush=True)
-    print('PASS 6 checks · Photo v0.21.0 自动强度 / 肤色优化 / 相册临时参考 / 防误翻页 / JPEG-PNG切换',flush=True)
+    print('PASS 7 checks · Photo v0.22.0 自动强度 / 肤色优化 / 相册临时参考 / 防误翻页 / 参考自动定位高亮 / JPEG-PNG切换',flush=True)
 finally:
     try:
         if cdp: cdp.send('Browser.close')

@@ -1,4 +1,4 @@
-/* Photo v0.21.0 · 追色自适应：人像保守影调 / 低彩原图色罩 / 暗部收束与参考彩度上限 */
+/* Photo v0.22.0 · 追色自适应：人像保守影调 / 低彩原图色罩 / 暗部收束与参考彩度上限 */
 const fs=require('fs'),vm=require('vm'),assert=require('assert');vm.runInThisContext(fs.readFileSync('js/tinge-engine.js','utf8'));const E=globalThis.TingeEngine;
 function image(w,h,fn){const data=new Uint8ClampedArray(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4,c=fn(x,y,w,h);data[i]=c[0];data[i+1]=c[1];data[i+2]=c[2];data[i+3]=255;}return{data,width:w,height:h};}
 function cubeLab(cube,ri,gi,bi,N){const o=((ri*N+gi)*N+bi)*3;return E.rgbToLab(cube[o],cube[o+1],cube[o+2]);}
@@ -24,4 +24,4 @@ const ceiling=Math.max(10,rp.meanChroma*1.05);assert(maxC<=ceiling+3.5,{maxC,cei
 console.log('✓ 彩度封顶：全部 17³ 格点最大输出彩度',maxC.toFixed(2),'，参考封顶',ceiling.toFixed(2),'（+色域往返误差内）');
 // 4) 暗部色度收束：同参考下暗部（L<25）增益低于中间调，黑发不会比参考更橙红。
 const dark=cubeLab(lowC.chroma,2,2,2,N),midc=cubeLab(lowC.chroma,8,8,8,N);assert(Math.hypot(dark[1],dark[2])<Math.hypot(midc[1],midc[2]));console.log('✓ 暗部色度收束：暗格点色度',Math.hypot(dark[1],dark[2]).toFixed(2),'< 中间调',Math.hypot(midc[1],midc[2]).toFixed(2));
-console.log('PASS 4 checks · TingeEngine v0.21.0 人像自适应 / 低彩色罩 / 彩度封顶 / 暗部收束');
+console.log('PASS 4 checks · TingeEngine v0.22.0 人像自适应 / 低彩色罩 / 彩度封顶 / 暗部收束');

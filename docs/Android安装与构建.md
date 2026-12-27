@@ -1,18 +1,26 @@
-# Photo Android APK · 安装与构建（v0.21.0）
+# Photo Android APK · 安装与构建（v0.22.0）
 
-版本：`0.21.0`（versionCode `210`） · 包名：`com.xianying.darkroom` · 桌面名：**Photo（安卓版）**
+版本：`0.22.0`（versionCode `220`） · 包名：`com.xianying.darkroom` · 桌面名：**Photo（安卓版）**
 
-安装包：[`dist/Photo-v0.21.0-android.apk`](../dist/Photo-v0.18.0-android.apk)
+安装包：[`dist/Photo-v0.22.0-android.apk`](../dist/Photo-v0.18.0-android.apk)
 
-- 大小：1,325,686 字节（约 1.26 MB）
-- SHA-256：`5B13E8BD90A07D1441221907D8D2D2D86BD838682093662F87B487899945A746`
-- 校验文件：[`dist/Photo-v0.21.0-android.sha256`](../dist/Photo-v0.18.0-android.sha256)
+- 大小：1,326,754 字节（约 1.27 MB）
+- SHA-256：`9528BA29627D6BC05AE5453EFA41A0A638AA243F19E64BD3009AD833E3CC4A54`
+- 校验文件：[`dist/Photo-v0.22.0-android.sha256`](../dist/Photo-v0.18.0-android.sha256)
 - 签名：本地发布密钥 RSA 2048，APK Signature Scheme v2 验签通过（证书 SHA-256 `77bcba1341ece454efa3a2d2ae8631eb67ac84a27bb13a88a66979f633d792da`，与旧版相同），`zipalign -c 4` 通过；可覆盖升级并保留数据
 - 系统要求：Android 8.0+（minSdk 26，targetSdk 34，compileSdk 35）
 - 构建：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\build_android.ps1 -Variant release`（便携 JDK17/Gradle 8.9/Android SDK 35）
 - 包内 `assets/www` 32 个资源与当前工作区逐个 SHA-256 一致
 
-## v0.21.0：按 Colorby 真机对比优化自然追色 + 自动/肤色/相册参考/JPG-PNG/防误翻页
+## v0.22.0：肤色专属后处理 · 建筑/背景彩度回补 · 自动强度再校准 · 参考条自动定位
+
+- 冷参考肤色自适应回拉、局部提亮2–3L、去橙黄10–15%，关闭肤色优化时完全隔离；背景/发丝+8–12%；建筑彩度回补至≈15.9。
+- 自动强度：人像约60/88、建筑约69/89、雪景约64/93。
+- 参考条选靠后卡自动滚动并2秒高亮；20浏览器+3Node测试全过；已覆盖安装vivo v0.22.0（versionCode220）。APK 1,326,754B SHA-256 `9528BA29627D6BC05AE5453EFA41A0A638AA243F19E64BD3009AD833E3CC4A54`。详见 [`v0.22.0更新说明.md`](v0.22.0更新说明.md)。
+
+---
+
+v0.21.0 历史记录：按 Colorby 真机对比优化自然追色 + 自动/肤色/相册参考/JPG-PNG/防误翻页
 
 - 人像自适应影调（肤色×竖幅）、暗部色度收束、低彩原图色罩、输出参考彩度封顶；数值回放显著改善人像压暗与雪景发闷。
 - 快捷胶囊并入顶行：自动、肤色、相册、PNG；相册参考只分析不入库，默认PNG可选JPG93%。

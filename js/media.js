@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   const XY = (window.XY = window.XY || {});
-  // v0.21.0：手机网格最多约 170 CSS px × 3x DPR ≈ 510px，512px 已足够清晰；旧 720px 属于过度采样，解码内存多一倍。
+  // v0.22.0：手机网格最多约 170 CSS px × 3x DPR ≈ 510px，512px 已足够清晰；旧 720px 属于过度采样，解码内存多一倍。
   const THUMB_SIDE = 512;
   const DISPLAY_SIDE = 2560;
   const THUMB_SKIP_BYTES = 150 * 1024;

@@ -1,4 +1,4 @@
-/* Photo v0.21.0 · 调色（追色 / 调整 / 裁剪）界面与渲染管线 —— Photo 的第四个主界面
+/* Photo v0.22.0 · 调色（追色 / 调整 / 裁剪）界面与渲染管线 —— Photo 的第四个主界面
  *
  * 产品逻辑：
  *   · 照片 A（待调色照片）由本界面的「导入照片」临时选入，只在内存中处理（导入后不再提供换照片，用左上角×放弃回空状态）：
@@ -21,7 +21,7 @@
   document.body.appendChild(host);
   const root = host.attachShadow({ mode: 'open' });
   const styleLink = document.createElement('link');
-  styleLink.rel = 'stylesheet'; styleLink.href = 'css/tinge.css?v=0.21.0';
+  styleLink.rel = 'stylesheet'; styleLink.href = 'css/tinge.css?v=0.22.0';
   root.appendChild(styleLink);
   const mount = document.createElement('div');
   mount.innerHTML = window.TINGE_SHELL || '';
@@ -76,7 +76,7 @@
   let photo = null;          // { uid, name, img, src, isBlobUrl, profile }
   let photoUid = 0;
   let orientedCache = null;  // { key, canvas }：裁剪拖动时复用方向变换后的预览底图
-  let cubes = null, lut = null;
+  let cubes = null, lut = null, refProfile = null;
   const refCache = {};       // id -> { img, profile } | Promise
   const extraRefs = [];      // 本次会话相册临时参考（只分析不入库；最多保留3张）
   let tempRefSeq = 0;
@@ -303,6 +303,9 @@
   /* 界面参数 → 引擎参数（引擎里除曝光 EV 外均为 -1..1 归一化） */
   function engineParams(mask) {
     const a = state.adjust;
+    const portrait = photo && photo.profile ? Math.max(0, Math.min(1, photo.profile.portraitScore || 0)) : 0;
+    let coldShift = 0;
+    if (photo && refProfile && photo.profile) coldShift = Math.max(0, Math.min(1, (-(refProfile.meanB - photo.profile.meanB) - 2) / 8));
     return {
       exposure: a.exposure,
       contrast: a.contrast / 100,
@@ -321,6 +324,10 @@
       grain: a.grain / 100,
       skinMask: mask,
       skinProtect: state.skinProtect ? SKIN_PROTECT : 0,
+      portraitScore: portrait,
+      coldShift: coldShift,
+      skinLift: 0.032 * portrait * (1 - 0.7 * coldShift),
+      skinDesat: 0.12 * portrait,
     };
   }
 
@@ -650,15 +657,31 @@
   });
 
   /* ───────── 片库参考图选择 ───────── */
+  let refFlashTimer = 0;
+  function revealActiveRef() {
+    const strip = $('#styleStrip'); if (!strip) return;
+    const card = strip.querySelector('.style-card.on'); if (!card) return;
+    const sr = strip.getBoundingClientRect(), cr = card.getBoundingClientRect();
+    if (cr.left < sr.left + 2 || cr.right > sr.right - 2) {
+      const target = Math.max(0, Math.min(strip.scrollWidth - strip.clientWidth, strip.scrollLeft + (cr.left - sr.left) - (sr.width - cr.width) / 2));
+      try { strip.scrollTo({ left: target, behavior: reducedMotion() ? 'auto' : 'smooth' }); } catch (_) { strip.scrollLeft = target; }
+    }
+    strip.querySelectorAll('.style-card.just-picked').forEach((c) => c.classList.remove('just-picked'));
+    card.classList.add('just-picked');
+    clearTimeout(refFlashTimer);
+    refFlashTimer = setTimeout(() => { if (card.isConnected) card.classList.remove('just-picked'); }, 2000);
+  }
   async function chooseRef(id, opts) {
     const chosen = id ? findRefItem(id) : null;
     if (!chosen) return;
     state.refId = id;
     renderStrip(); renderLibGrid(); updateLookChip();
+    requestAnimationFrame(revealActiveRef);
     try {
       const entry = await getRef(id);
       if (state.refId !== id) return;
       if (!photo) return;
+      refProfile = entry.profile;
       cubes = E.buildCubes(photo.profile, entry.profile, N);
       rebuildLut();
       renderNow();
@@ -786,8 +809,8 @@
     const p = Math.max(0, Math.min(1, (photo.profile && photo.profile.portraitScore) || 0));
     const srcC = photo.profile && photo.profile.meanChroma != null ? photo.profile.meanChroma : Math.hypot((photo.profile && photo.profile.meanA) || 0, (photo.profile && photo.profile.meanB) || 0);
     const lowColor = 1 - Math.max(0, Math.min(1, (srcC - 3) / 9));
-    const luma = Math.max(.50, Math.min(1, .82 - .22 * p));
-    const chroma = Math.max(.68, Math.min(1, .86 - .10 * p + .12 * lowColor));
+    const luma = Math.max(.55, Math.min(.82, .72 - .12 * p));
+    const chroma = Math.max(.72, Math.min(1, .90 - .06 * p + .07 * lowColor));
     return { luma: Math.round(luma * 100) / 100, chroma: Math.round(chroma * 100) / 100, portrait: p, lowColor: lowColor };
   }
   function applyAutoStrength(showToast) {
@@ -1084,7 +1107,7 @@
       const clamped = Math.max(0, Math.min(g.maxScroll, want));
       g.scroller.scrollLeft = clamped;
       if (!g.moved && Math.abs(dx) > 5) { g.moved = true; g.scroller.classList.add('dragging'); }
-      // v0.21.0：参考/分类/比例条到尽头只做有边界的横向滚动，绝不再把手势移交给整页翻页。
+      // v0.22.0：参考/分类/比例条到尽头只做有边界的横向滚动，绝不再把手势移交给整页翻页。
       // 避免滑到参考条末端继续左拖就误切到「调整」页；整页切换仍可在面板空白/标题或文字标签上左右滑。
       if (g.moved && e.cancelable) e.preventDefault();
       return;
@@ -1354,9 +1377,9 @@
       WRAP.style.animation = 'none'; void WRAP.offsetWidth; WRAP.style.animation = '';
       const rid = state.refId;
       if (rid) {
-        try { const entry = await getRef(rid); if (photo && state.refId === rid) cubes = E.buildCubes(photo.profile, entry.profile, N); }
-        catch (_) { cubes = null; }
-      } else cubes = null;
+        try { const entry = await getRef(rid); if (photo && state.refId === rid) { refProfile = entry.profile; cubes = E.buildCubes(photo.profile, entry.profile, N); } }
+        catch (_) { cubes = null; refProfile = null; }
+      } else { cubes = null; refProfile = null; }
       rebuildLut();
       updateCropSize();
       updateLookChip();
@@ -1377,7 +1400,7 @@
   function clearTuningPhoto() {
     if (!photo || exporting) return;
     disposePhoto(photo);
-    photo = null; orientedCache = null; cubes = null; lut = null; prevSrc = null; prevMask = null; prevW = 0; prevH = 0; exportDims = null; sheetH = 0;
+    photo = null; orientedCache = null; cubes = null; lut = null; refProfile = null; prevSrc = null; prevMask = null; prevW = 0; prevH = 0; exportDims = null; sheetH = 0;
     state.sub = 'all'; state.luma = DEF_LUMA; state.chroma = DEF_CHROMA; state.adjust = Object.assign({}, DEF_ADJUST);
     state.autoStrength = false;
     state.tab = 'style'; state.cat = '影调'; state.ratio = '自由'; state.rotate = 0; state.flipH = false; state.flipV = false; state.cropRect = null; state.collapsed = false;
@@ -1518,12 +1541,13 @@
   function refreshCubes() {
     if (!photo) return;
     const rid = state.refId;
-    if (!rid) { cubes = null; rebuildLut(); scheduleRender(); return; }
+    if (!rid) { cubes = null; refProfile = null; rebuildLut(); scheduleRender(); return; }
     getRef(rid).then((entry) => {
       if (!photo || state.refId !== rid) return;
+      refProfile = entry.profile;
       cubes = E.buildCubes(photo.profile, entry.profile, N);
       rebuildLut(); updateLookChip(); scheduleRender();
-    }).catch(() => { cubes = null; rebuildLut(); scheduleRender(); });
+    }).catch(() => { cubes = null; refProfile = null; rebuildLut(); scheduleRender(); });
   }
 
   function resetPanelUi() {

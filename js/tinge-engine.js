@@ -180,8 +180,11 @@
           const chromaMag = Math.hypot(a, bb);
           const neutralGain = baseNeutral + (1 - baseNeutral) * clamp((chromaMag - 2) / 14, 0, 1);
           const highRoll = 1 - 0.12 * clamp((L - 72) / 28, 0, 1);
-          const lowRoll = 1 - 0.18 * clamp((25 - L) / 25, 0, 1);
-          const gain = neutralGain * highRoll * lowRoll;
+          // 暗部收束主要保护人像黑发/暗肤；风景/建筑只保留轻量收束，避免夜景、紫调建筑被压得“暗而不艳”。
+          const lowRoll = 1 - 0.18 * (0.28 + 0.72 * clamp(src.portraitScore || 0, 0, 1)) * clamp((25 - L) / 25, 0, 1);
+          // 放开高彩背景/发丝约26%（低彩场景不加成，避免雨雪发艳）；白灰仍由 neutralGain 保护，肤色随后在 applyImageData 单独回拉与去橙。
+          const colorLift = 1 + 0.28 * clamp((chromaMag - 2) / 10, 0, 1) * Math.max(clamp(src.portraitScore || 0, 0, 1), 1 - lowColor);
+          const gain = neutralGain * highRoll * lowRoll * colorLift;
           let am = clamp(a + gain * (shiftA + (a - src.meanA) * (kA - 1)), -95, 95);
           let bm = clamp(bb + gain * (shiftB + (bb - src.meanB) * (kB - 1)), -95, 95);
           // 输出彩度封顶跟随参考平均彩度×1.05，避免强暖参考把黑发/暗部推成超过参考的橙红。
@@ -285,7 +288,11 @@
       posTab[v] = i0; fracTab[v] = pos - i0;
     }
     const NN = N * N, strideG = N * 3, strideR = NN * 3;
-    const skin = p.skinMask || null, skinK = p.skinProtect == null ? 0.62 : p.skinProtect;
+    const skin = p.skinMask || null, baseSkinK = p.skinProtect == null ? 0.62 : p.skinProtect;
+    const portraitSkin = clamp(p.portraitScore || 0, 0, 1), coldShift = clamp(p.coldShift || 0, 0, 1);
+    const skinK = baseSkinK > 0 ? Math.min(.88, baseSkinK + (0.08 + 0.10 * coldShift) * portraitSkin * (baseSkinK / .68)) : 0;
+    const skinLift = p.skinLift == null ? 0 : clamp(p.skinLift, 0, .06);
+    const skinDesat = p.skinDesat == null ? 0 : clamp(p.skinDesat, 0, .35);
 
     const expo = Math.pow(2, p.exposure || 0); // 专业曝光：EV 制，+1 EV = 亮一倍
     const bright = (p.brightness || 0) * 0.32;
@@ -349,6 +356,12 @@
             r += (rr / 255 - r) * k;
             g += (gg / 255 - g) * k;
             b += (bb / 255 - b) * k;
+            // 人像肤色专属后处理：压低橙黄彩度10–15%，再轻提亮2–3L；环境仍吃满参考风格，脸保持干净中性微暖。
+            if (skinDesat > 0) {
+              const lumSkin = .2126 * r + .7152 * g + .0722 * b, sf = 1 - m * skinDesat;
+              r = lumSkin + (r - lumSkin) * sf; g = lumSkin + (g - lumSkin) * sf; b = lumSkin + (b - lumSkin) * sf;
+            }
+            if (skinLift > 0) { const lf = m * skinLift; r += lf; g += lf; b += lf; }
           }
         }
 
