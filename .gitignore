@@ -61,6 +61,10 @@ screenshots/restore-v0112/*
 !screenshots/standalone-v019/
 !screenshots/v020/
 !screenshots/v021/
+!screenshots/real-v021/
+screenshots/real-v021/*
+!screenshots/real-v021/02-tinge-v021-real.png
+!screenshots/real-v021/03-auto-strength-real.png
 !screenshots/real-v0191/
 screenshots/real-v0191/*
 !screenshots/real-v0191/01-discover-after-fix.png
