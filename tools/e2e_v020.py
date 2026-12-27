@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Photo v0.20.0 专项：内存生命周期、追色大图预览降采样/原尺寸延迟导出、片库原生 FLIP 缩放动效。"""
+"""Photo v0.21.0 专项：内存生命周期、追色大图预览降采样/原尺寸延迟导出、片库原生 FLIP 缩放动效。"""
 import base64, json, shutil, struct, subprocess, sys, time, urllib.request, tempfile
 from pathlib import Path
 import websocket
@@ -50,7 +50,7 @@ try:
     if not page: raise RuntimeError('chrome start failed')
     cdp=CDP(page['webSocketDebuggerUrl']); cdp.send('Page.enable'); cdp.send('Runtime.enable'); cdp.send('DOM.enable'); cdp.send('Emulation.setDeviceMetricsOverride',{'width':390,'height':844,'deviceScaleFactor':2,'mobile':False})
     stub="""window.__savedGallery=[];window.XianyingAndroid={getServerInfo:function(){return '{}';},openServerSettings:function(){},getIncomingImages:function(){return '[]';},ackIncomingImage:function(){},saveImageToGallery:function(n,m,b){window.__savedGallery.push({name:n,mime:m,len:b.length,head:b.slice(0,64)});return JSON.stringify({ok:true,name:n,bucket:'Pictures/Photo'});},getGalleryImageStatus:function(n,s){return JSON.stringify({exists:false});}};"""
-    cdp.send('Page.addScriptToEvaluateOnNewDocument',{'source':stub}); cdp.send('Page.navigate',{'url':BASE}); cdp.send('Page.bringToFront'); cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && !!window.Tinge && !!window.TingeEngine",30,'seed'); assert cdp.js('XY.APP_VERSION')=='0.20.0'
+    cdp.send('Page.addScriptToEvaluateOnNewDocument',{'source':stub}); cdp.send('Page.navigate',{'url':BASE}); cdp.send('Page.bringToFront'); cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && !!window.Tinge && !!window.TingeEngine",30,'seed'); assert cdp.js('XY.APP_VERSION')=='0.21.0'
     cdp.wait("[...document.querySelectorAll('#libGrid .tile img')].every(i=>i.complete&&i.naturalWidth>0)",15,'all seed thumbnails decoded')
     # 1) 内存生命周期：缩略图上限512、显示2560；释放函数真实撤销 Blob URL。
     mem=cdp.js("(()=>{const b=new Blob(['x'],{type:'image/jpeg'});const u=URL.createObjectURL(b);const item={image:u,fullImage:u,thumb:'',display:''};const n=XY.Media.releaseItemUrls(item);return fetch(u).then(()=>false).catch(()=>true).then(revoked=>({thumb:XY.Media.THUMB_SIDE,display:XY.Media.DISPLAY_SIDE,n,revoked}))})()")
@@ -80,7 +80,7 @@ try:
     assert sv['name'].endswith('.png') and sv['mime']=='image/png' and sv['len']>200000, sv
     assert cdp.js("XY.Store.all().then(a=>a.length)")==9
     print('✓ 延迟全尺寸无损导出：导出瞬间才解码原图，PNG IHDR', dims[0], '×', dims[1], '；输出长度', sv['len'], 'base64 chars，片库仍9张，导出后释放全尺寸位图/画布引用', flush=True)
-    print('PASS 4 checks · Photo v0.20.0 内存生命周期 / 原生片库 FLIP / 大图降采样预览与全尺寸导出', flush=True)
+    print('PASS 4 checks · Photo v0.21.0 内存生命周期 / 原生片库 FLIP / 大图降采样预览与全尺寸导出', flush=True)
 finally:
     try:
         if cdp: cdp.send('Browser.close')

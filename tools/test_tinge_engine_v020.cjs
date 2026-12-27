@@ -18,7 +18,8 @@ assert(high > 95.8 && high < 97.0, high); assert(Math.abs(mid - 89.6) < .15, mid
 for (let i = 1; i < tm.length; i++) assert(tm[i] >= tm[i - 1] - 1e-6, 'tone map must be monotone');
 console.log('✓ 胶片式高光软肩：输入 L=100 →', high.toFixed(3), '（渐近100而非硬裁），L≈89.6 →', mid.toFixed(2), '，全程单调');
 // 3) 中性保护：参考是强橙色，中间灰只轻微染色；高彩度暖色仍完整获得风格色偏。
-const srcProf = E.analyze(image(32, 32, (x, y) => { const v = 40 + x * 5; return [v, v + 4, v + 8]; }));
+// v0.21 起低彩原图会有意吸收参考色罩，因此这里用高彩原图验证“高彩原图的白灰仍受保护”。
+const srcProf = E.analyze(image(32, 32, (x, y) => [40 + x * 5, 80 + ((x * 7 + y * 3) % 120), 190 - y * 3]));
 const refProf = E.analyze(image(32, 32, () => [255, 128, 36]));
 const cubes = E.buildCubes(srcProf, refProf, E.LUT_SIZE), N = cubes.size;
 function labAtCube(cube, ri, gi, bi) { const o = ((ri * N + gi) * N + bi) * 3; return E.rgbToLab(cube[o], cube[o + 1], cube[o + 2]); }

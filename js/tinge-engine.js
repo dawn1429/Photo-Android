@@ -52,8 +52,9 @@
   function analyze(imageData) {
     const data = imageData.data, n = data.length / 4;
     const hist = new Float64Array(LAB_BINS);
-    let sumA = 0, sumB = 0, sumA2 = 0, sumB2 = 0, cntC = 0;
+    let sumA = 0, sumB = 0, sumA2 = 0, sumB2 = 0, sumChroma = 0, cntC = 0;
     let sumL = 0, sumL2 = 0, cntT = 0, cnt = 0;
+    let skinSum = 0;
     const step = Math.max(1, Math.floor(n / 24000));
     for (let p = 0; p < n; p += step) {
       const i = p * 4;
@@ -65,7 +66,20 @@
       // 明度统计剔除接触纯黑/纯白的边缘；色度统计再排除近黑白（此区域 a/b 噪声大），避免白墙、黑边、裁切水印劫持参考风格。
       if (lab[0] >= 2 && lab[0] <= 98) { sumL += lab[0]; sumL2 += lab[0] * lab[0]; cntT++; }
       if (lab[0] >= 5 && lab[0] <= 95) {
-        sumA += lab[1]; sumB += lab[2]; sumA2 += lab[1] * lab[1]; sumB2 += lab[2] * lab[2]; cntC++;
+        sumA += lab[1]; sumB += lab[2]; sumA2 += lab[1] * lab[1]; sumB2 += lab[2] * lab[2];
+        sumChroma += Math.hypot(lab[1], lab[2]); cntC++;
+      }
+      // 复用与 skinMask 一致的 YCbCr 软权重统计肤色面积，供人像保守影调与自动强度使用。
+      const yr = data[i], yg = data[i + 1], yb = data[i + 2];
+      const yy = .299 * yr + .587 * yg + .114 * yb;
+      if (yy >= 40 && yy <= 248 && yr >= yg) {
+        const cb = 128 - .168736 * yr - .331264 * yg + .5 * yb;
+        const cr = 128 + .5 * yr - .418688 * yg - .081312 * yb;
+        const wc = (1 - clamp(Math.abs(cr - 152) / 24, 0, 1)) * (1 - clamp(Math.abs(cb - 106) / 24, 0, 1));
+        if (wc > .02) {
+          const mx = Math.max(yr, yg, yb), mn = Math.min(yr, yg, yb), sat = (mx - mn) / (mx + 1e-3);
+          skinSum += clamp(wc * (1 - clamp((sat - .42) / .28, 0, 1)), 0, 1);
+        }
       }
     }
     const cdf = new Float32Array(LAB_BINS);
@@ -73,16 +87,22 @@
     for (let i = 0; i < LAB_BINS; i++) { acc += hist[i]; cdf[i] = acc / cnt; }
     const cc = cntC || cnt, ct = cntT || cnt;
     if (!cntC) { // 极端纯黑/纯白图：退回全图统计
-      sumA = 0; sumB = 0; sumA2 = 0; sumB2 = 0;
+      sumA = 0; sumB = 0; sumA2 = 0; sumB2 = 0; sumChroma = 0;
       for (let p = 0; p < n; p += step) { const i = p * 4; const l = rgbToLab(data[i] / 255, data[i + 1] / 255, data[i + 2] / 255); sumA += l[1]; sumB += l[2]; sumA2 += l[1] * l[1]; sumB2 += l[2] * l[2]; }
     }
     if (!cntT) { sumL = 0; sumL2 = 0; for (let p = 0; p < n; p += step) { const i = p * 4; const l = rgbToLab(data[i] / 255, data[i + 1] / 255, data[i + 2] / 255); sumL += l[0]; sumL2 += l[0] * l[0]; } }
     const meanA = sumA / cc, meanB = sumB / cc, meanL = sumL / ct;
+    const skinRatio = skinSum / Math.max(1, cnt);
+    // 竖幅人像给足权重；横幅暖色建筑即使像素颜色像肤色，也只获得 0.22 的弱人像权重，避免把建筑误判人像。
+    const portraitAspect = imageData.width && imageData.height ? (imageData.height >= imageData.width ? 1 : .22) : 1;
+    const portraitScore = clamp((skinRatio * 100 - 1.5) / 2.6, 0, 1) * portraitAspect;
     return {
       cdf,
       meanA, stdA: Math.sqrt(Math.max(0, sumA2 / cc - meanA * meanA)),
       meanB, stdB: Math.sqrt(Math.max(0, sumB2 / cc - meanB * meanB)),
       meanL, stdL: Math.sqrt(Math.max(0, sumL2 / ct - meanL * meanL)),
+      meanChroma: cntC ? sumChroma / cntC : Math.hypot(meanA, meanB),
+      skinRatio, portraitScore,
       sampled: cnt, toneSamples: ct, chromaSamples: cc,
     };
   }
@@ -102,8 +122,12 @@
    * 硬匹配会把中间调拉成断崖；均值/方差映射平滑，再对反差倍率与整体明暗偏移做限幅。 */
   function makeToneMap(src, ref) {
     const MN = 1024, map = new Float32Array(MN + 1);
-    const k = clamp(ref.stdL / Math.max(4, src.stdL), 0.70, 1.50);
-    const shift = clamp(ref.meanL - src.meanL, -14, 14);
+    const portrait = clamp(src.portraitScore || 0, 0, 1);
+    // 人像保守：参考的高反差/暗调不强行压到脸上；风景保持原来的强风格空间。
+    const k = clamp(ref.stdL / Math.max(4, src.stdL), 0.72, 1.50 - .48 * portrait);
+    let shift = clamp(ref.meanL - src.meanL, -14, 14);
+    if (shift < 0) shift *= 1 - .65 * portrait;
+    shift *= 1 - .12 * portrait;
     const mean = src.meanL + shift;
     for (let i = 0; i <= MN; i++) {
       const L = i / MN * 100;
@@ -135,6 +159,13 @@
     const kB = clamp(ref.stdB / Math.max(1.4, src.stdB), 0.55, 1.65);
     const shiftA = clamp(ref.meanA - src.meanA, -16, 16);
     const shiftB = clamp(ref.meanB - src.meanB, -16, 16);
+    const srcC = src.meanChroma == null ? Math.hypot(src.meanA, src.meanB) : src.meanChroma;
+    const refC = ref.meanChroma == null ? Math.hypot(ref.meanA, ref.meanB) : ref.meanChroma;
+    // 低彩原图（雨雾/雪/浅灰）允许参考的整体色罩以约60-80%施加，不再被逐像素中性门压制到发闷；
+    // 高彩原图仍保留较强中性保护，避免白墙整体染色。
+    const lowColor = 1 - clamp((srcC - 3) / 9, 0, 1);
+    const baseNeutral = Math.min(1, .16 + .88 * lowColor);
+    const chromaCeiling = Math.max(10, refC * 1.05);
     for (let ri = 0; ri < N; ri++) {
       const r = ri / (N - 1);
       for (let gi = 0; gi < N; gi++) {
@@ -147,11 +178,15 @@
           // 色度迁移的“中性保护”：白、灰、低彩度区域只接受很轻的风格染色，彩色区域才完整获得参考的色偏/饱和度。
           // 高光（L>72）逐步收一点色度，模拟胶片高光染料变淡，避免亮部出现不自然的浓艳色块。
           const chromaMag = Math.hypot(a, bb);
-          const neutralGain = 0.16 + 0.84 * clamp((chromaMag - 2) / 14, 0, 1);
+          const neutralGain = baseNeutral + (1 - baseNeutral) * clamp((chromaMag - 2) / 14, 0, 1);
           const highRoll = 1 - 0.12 * clamp((L - 72) / 28, 0, 1);
-          const gain = neutralGain * highRoll;
-          const am = clamp(a + gain * (shiftA + (a - src.meanA) * (kA - 1)), -95, 95);
-          const bm = clamp(bb + gain * (shiftB + (bb - src.meanB) * (kB - 1)), -95, 95);
+          const lowRoll = 1 - 0.18 * clamp((25 - L) / 25, 0, 1);
+          const gain = neutralGain * highRoll * lowRoll;
+          let am = clamp(a + gain * (shiftA + (a - src.meanA) * (kA - 1)), -95, 95);
+          let bm = clamp(bb + gain * (shiftB + (bb - src.meanB) * (kB - 1)), -95, 95);
+          // 输出彩度封顶跟随参考平均彩度×1.05，避免强暖参考把黑发/暗部推成超过参考的橙红。
+          const magOut = Math.hypot(am, bm);
+          if (magOut > chromaCeiling) { const cs = chromaCeiling / magOut; am *= cs; bm *= cs; }
           const o = ((ri * N + gi) * N + bi) * 3;
           let c = labToRgb(Lm, a, bb);
           luma[o] = c[0]; luma[o + 1] = c[1]; luma[o + 2] = c[2];

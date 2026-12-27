@@ -1,4 +1,4 @@
-/* Photo v0.20.0 · 调色（追色 / 调整 / 裁剪）界面与渲染管线 —— Photo 的第四个主界面
+/* Photo v0.21.0 · 调色（追色 / 调整 / 裁剪）界面与渲染管线 —— Photo 的第四个主界面
  *
  * 产品逻辑：
  *   · 照片 A（待调色照片）由本界面的「导入照片」临时选入，只在内存中处理（导入后不再提供换照片，用左上角×放弃回空状态）：
@@ -21,7 +21,7 @@
   document.body.appendChild(host);
   const root = host.attachShadow({ mode: 'open' });
   const styleLink = document.createElement('link');
-  styleLink.rel = 'stylesheet'; styleLink.href = 'css/tinge.css?v=0.20.0';
+  styleLink.rel = 'stylesheet'; styleLink.href = 'css/tinge.css?v=0.21.0';
   root.appendChild(styleLink);
   const mount = document.createElement('div');
   mount.innerHTML = window.TINGE_SHELL || '';
@@ -61,6 +61,7 @@
   const state = {
     lib: [], refId: null, sub: 'all',
     luma: DEF_LUMA, chroma: DEF_CHROMA,
+    skinProtect: true, exportFormat: 'png', autoStrength: false,
     adjust: Object.assign({}, DEF_ADJUST),
     tab: 'style',                 // 面板页：'style' 追色 | 'edit' 调整
     cat: '影调',
@@ -77,6 +78,9 @@
   let orientedCache = null;  // { key, canvas }：裁剪拖动时复用方向变换后的预览底图
   let cubes = null, lut = null;
   const refCache = {};       // id -> { img, profile } | Promise
+  const extraRefs = [];      // 本次会话相册临时参考（只分析不入库；最多保留3张）
+  let tempRefSeq = 0;
+  function findRefItem(id) { return extraRefs.find((x) => x.id === id) || state.lib.find((x) => x.id === id) || null; }
   let prevSrc = null;        // { data: Uint8ClampedArray, w, h }
   let prevMask = null, prevW = 0, prevH = 0;
   let exportDims = null;
@@ -316,7 +320,7 @@
       vignette: a.vignette / 100,
       grain: a.grain / 100,
       skinMask: mask,
-      skinProtect: SKIN_PROTECT,
+      skinProtect: state.skinProtect ? SKIN_PROTECT : 0,
     };
   }
 
@@ -332,8 +336,11 @@
   }
   function getRef(id) {
     if (refCache[id]) return Promise.resolve(refCache[id]);
-    const item = state.lib.find((x) => x.id === id);
+    const item = findRefItem(id);
     if (!item) return Promise.reject(new Error('未找到参考图'));
+    if (item.temp && item.profile) {
+      const entry = { profile: item.profile }; refCache[id] = entry; return Promise.resolve(entry);
+    }
     const p = loadImage(item.src).then((img) => {
       const profile = analyzeImage(img);
       // 参考图只用于统计画像；统计后立刻丢弃整张解码位图，样式条再滚动也不会常驻多张大图。
@@ -644,7 +651,8 @@
 
   /* ───────── 片库参考图选择 ───────── */
   async function chooseRef(id, opts) {
-    if (!id || !state.lib.some((x) => x.id === id)) return;
+    const chosen = id ? findRefItem(id) : null;
+    if (!chosen) return;
     state.refId = id;
     renderStrip(); renderLibGrid(); updateLookChip();
     try {
@@ -654,14 +662,15 @@
       cubes = E.buildCubes(photo.profile, entry.profile, N);
       rebuildLut();
       renderNow();
-      if (opts && opts.toast) toast('已用片库照片「' + state.lib.find((x) => x.id === id).name + '」追色');
+      if (state.autoStrength) applyAutoStrength(false);
+      if (opts && opts.toast) toast('已用' + (chosen.temp ? '相册临时参考' : '片库照片') + '「' + chosen.name + '」追色');
     } catch (err) {
       console.error(err); toast('参考图读取失败');
     }
   }
   function renderStrip() {
     const strip = $('#styleStrip');
-    const list = state.lib.filter((x) => state.sub === 'all' || FAV[x.id]);
+    const list = (state.sub === 'all' ? extraRefs : []).concat(state.lib.filter((x) => state.sub === 'all' || FAV[x.id]));
     if (!list.length) {
       strip.innerHTML = '<div class="skeleton-label">' + (state.lib.length ? '还没有收藏照片' : '片库还没有照片，先去片库导入几张，才能选参考') + '</div>';
       return;
@@ -669,15 +678,17 @@
     strip.innerHTML = list.map((x) =>
       `<button type="button" class="style-card${x.id === state.refId ? ' on' : ''}" data-ref="${x.id}" aria-label="参考风格：${x.name}">` +
         `<img src="${x.src}" alt="" draggable="false">` +
+        (x.temp ? '<span class="temp-badge">相册</span>' : '') +
         (FAV[x.id] ? '<span class="fav"><svg class="ic" viewBox="0 0 24 24"><path d="M12 20s-7-4.3-7-9.3A4 4 0 0 1 12 8a4 4 0 0 1 7 2.7c0 5-7 9.3-7 9.3z"/></svg></span>' : '') +
         '<span class="pick"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>' +
       '</button>'
     ).join('');
   }
   function renderLibGrid() {
-    $('#libGrid').innerHTML = state.lib.map((x) =>
+    $('#libGrid').innerHTML = extraRefs.concat(state.lib).map((x) =>
       `<button type="button" class="lib-card${x.id === state.refId ? ' on' : ''}" data-ref="${x.id}" aria-label="参考风格：${x.name}">` +
         `<img src="${x.src}" alt="" draggable="false">` +
+        (x.temp ? '<span class="temp-badge">相册</span>' : '') +
         '<span class="pick"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>' +
       '</button>'
     ).join('');
@@ -748,7 +759,47 @@
   enableDragScrollY($('#adjList'));
 
   /* ───────── 光感 / 色感滑杆 ───────── */
+  if (!$('.auto-actions')) {
+    const autoHtml =
+    '<div class="auto-actions" role="group" aria-label="追色快捷">' +
+      '<button type="button" id="autoStrengthBtn" class="auto-pill" aria-label="自动匹配强度" title="自动匹配强度" aria-pressed="false">自动</button>' +
+      '<button type="button" id="skinToggleBtn" class="auto-pill on" aria-label="肤色优化" title="肤色优化" aria-pressed="true">肤色</button>' +
+      '<button type="button" id="pickRefBtn" class="auto-pill" aria-label="从相册临时选参考" title="从相册临时选参考">相册</button>' +
+      '<button type="button" id="formatBtn" class="auto-pill" aria-label="导出格式" title="点击切换 PNG / JPG">PNG</button>' +
+    '</div>';
+    const openLibBtn = $('#openLibBtn');
+    if (openLibBtn) openLibBtn.insertAdjacentHTML('beforebegin', autoHtml);
+    else { const subtabs = $('.subtabs'); if (subtabs) subtabs.insertAdjacentHTML('beforeend', autoHtml); }
+  }
+  const refInput = document.createElement('input');
+  refInput.type = 'file'; refInput.accept = 'image/*'; refInput.id = 'refInput'; refInput.hidden = true;
+  root.appendChild(refInput);
   const lumaRange = $('#lumaRange'), chromaRange = $('#chromaRange');
+  function syncAutoActions() {
+    const au = $('#autoStrengthBtn'), sk = $('#skinToggleBtn'), fm = $('#formatBtn');
+    if (au) { au.classList.toggle('on', !!state.autoStrength); au.setAttribute('aria-pressed', state.autoStrength ? 'true' : 'false'); }
+    if (sk) { sk.classList.toggle('on', !!state.skinProtect); sk.setAttribute('aria-pressed', state.skinProtect ? 'true' : 'false'); }
+    if (fm) fm.textContent = state.exportFormat === 'jpeg' ? 'JPG' : 'PNG';
+  }
+  function autoStrengthValues() {
+    if (!photo) return { luma: DEF_LUMA, chroma: DEF_CHROMA, portrait: 0 };
+    const p = Math.max(0, Math.min(1, (photo.profile && photo.profile.portraitScore) || 0));
+    const srcC = photo.profile && photo.profile.meanChroma != null ? photo.profile.meanChroma : Math.hypot((photo.profile && photo.profile.meanA) || 0, (photo.profile && photo.profile.meanB) || 0);
+    const lowColor = 1 - Math.max(0, Math.min(1, (srcC - 3) / 9));
+    const luma = Math.max(.50, Math.min(1, .82 - .22 * p));
+    const chroma = Math.max(.68, Math.min(1, .86 - .10 * p + .12 * lowColor));
+    return { luma: Math.round(luma * 100) / 100, chroma: Math.round(chroma * 100) / 100, portrait: p, lowColor: lowColor };
+  }
+  function applyAutoStrength(showToast) {
+    if (!photo || !cubes) { if (showToast !== false) toast('先导入一张照片，并选一张参考图再自动匹配'); return false; }
+    const rec = autoStrengthValues();
+    state.luma = rec.luma; state.chroma = rec.chroma; state.autoStrength = true;
+    lumaRange.value = String(Math.round(state.luma * 100)); chromaRange.value = String(Math.round(state.chroma * 100));
+    paintRange(lumaRange); paintRange(chromaRange);
+    updateLookChip(); rebuildLut(); scheduleRender(); syncAutoActions();
+    if (showToast !== false) toast('自动匹配：光感 ' + Math.round(state.luma * 100) + '% · 色感 ' + Math.round(state.chroma * 100) + '% · ' + (rec.portrait > .35 ? '人像保守' : '风格优先'));
+    return true;
+  }
   function applyStrength(which, value, silent) {
     if (which === 'luma') { state.luma = value; lumaRange.value = Math.round(value * 100); paintRange(lumaRange); }
     else { state.chroma = value; chromaRange.value = Math.round(value * 100); paintRange(chromaRange); }
@@ -756,15 +807,53 @@
     if (!silent) toast((which === 'luma' ? '光感' : '色感') + '已复位到默认 ' + Math.round(value * 100) + '%');
   }
   lumaRange.addEventListener('input', () => {
+    state.autoStrength = false; syncAutoActions();
     state.luma = +lumaRange.value / 100;
     paintRange(lumaRange); updateLookChip(); rebuildLut(); scheduleRender();
   });
   chromaRange.addEventListener('input', () => {
+    state.autoStrength = false; syncAutoActions();
     state.chroma = +chromaRange.value / 100;
     paintRange(chromaRange); updateLookChip(); rebuildLut(); scheduleRender();
   });
   $('#lumaOut').addEventListener('click', () => applyStrength('luma', DEF_LUMA));
   $('#chromaOut').addEventListener('click', () => applyStrength('chroma', DEF_CHROMA));
+  $('#autoStrengthBtn').addEventListener('click', () => applyAutoStrength(true));
+  $('#skinToggleBtn').addEventListener('click', () => {
+    state.skinProtect = !state.skinProtect; syncAutoActions();
+    scheduleRender();
+    toast(state.skinProtect ? '肤色优化已开启 · 暖调参考下保护肤色' : '肤色优化已关闭 · 肤色完整参与追色');
+  });
+  $('#formatBtn').addEventListener('click', () => {
+    state.exportFormat = state.exportFormat === 'jpeg' ? 'png' : 'jpeg'; syncAutoActions();
+    toast('导出格式：' + (state.exportFormat === 'jpeg' ? 'JPEG 93% · 体积更小' : '无损 PNG · 原尺寸'));
+  });
+  $('#pickRefBtn').addEventListener('click', () => refInput.click());
+  refInput.addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0]; e.target.value = '';
+    if (!file) return;
+    const url = URL.createObjectURL(file); let img = null;
+    try {
+      img = await loadImage(url);
+      const profile = analyzeImage(img);
+      const id = 'temp-ref-' + Date.now().toString(36) + '-' + (++tempRefSeq);
+      const name = String(file.name || '相册参考').replace(/\.[^.]+$/, '').slice(0, 18) || '相册参考';
+      extraRefs.unshift({ id, name, src: url, temp: true, profile });
+      while (extraRefs.length > 3) {
+        const old = extraRefs.pop();
+        if (state.refId === old.id) state.refId = null;
+        try { URL.revokeObjectURL(old.src); } catch (_) { /* noop */ }
+        delete refCache[old.id];
+      }
+      state.sub = 'all'; $$('.rtab').forEach((t) => t.classList.toggle('active', t.dataset.sub === 'all'));
+      syncTabInk(SUBTABS, false);
+      await chooseRef(id);
+      toast('已临时使用相册参考「' + name + '」· 只分析不入片库');
+    } catch (err) {
+      try { URL.revokeObjectURL(url); } catch (_) { /* noop */ }
+      toast('相册参考读取失败，请换一张图片');
+    } finally { if (img) { try { img.src = ''; } catch (_) { /* noop */ } } }
+  });
 
   /* ───────── 调整面板（专业逐项滑杆） ───────── */
   function renderCats() {
@@ -995,22 +1084,8 @@
       const clamped = Math.max(0, Math.min(g.maxScroll, want));
       g.scroller.scrollLeft = clamped;
       if (!g.moved && Math.abs(dx) > 5) { g.moved = true; g.scroller.classList.add('dragging'); }
-      const over = want - clamped;                      // >0：拖过右端 → 想翻到下一页；<0：拖过左端 → 上一页
-      if (!g.active && Math.abs(over) > 12) {
-        const dir = over > 0 ? 1 : -1;
-        const canGo = dir > 0 ? tabIndex() < 1 : tabIndex() > 0;
-        if (canGo) {
-          g.scroller.classList.remove('dragging');
-          g.scroller.dataset.justDragged = '1';
-          setTimeout(() => { if (g.scroller) delete g.scroller.dataset.justDragged; }, 60);
-          g.sx = e.clientX + (over - dir * 12);        // 扣掉起拖死区，从 0 平滑接上分页
-          g.mode = 'pager';
-          beginPagerDrag(g, e);
-          paintPagerDrag(g);
-          if (e.cancelable) e.preventDefault();
-          return;
-        }
-      }
+      // v0.21.0：参考/分类/比例条到尽头只做有边界的横向滚动，绝不再把手势移交给整页翻页。
+      // 避免滑到参考条末端继续左拖就误切到「调整」页；整页切换仍可在面板空白/标题或文字标签上左右滑。
       if (g.moved && e.cancelable) e.preventDefault();
       return;
     }
@@ -1287,6 +1362,7 @@
       updateLookChip();
       syncEditView();
       renderNow();
+      if (state.autoStrength) applyAutoStrength(false);
     } catch (err) {
       console.error(err); toast('无法读取这张图片：' + (err && err.message ? err.message : err));
     } finally {
@@ -1303,6 +1379,7 @@
     disposePhoto(photo);
     photo = null; orientedCache = null; cubes = null; lut = null; prevSrc = null; prevMask = null; prevW = 0; prevH = 0; exportDims = null; sheetH = 0;
     state.sub = 'all'; state.luma = DEF_LUMA; state.chroma = DEF_CHROMA; state.adjust = Object.assign({}, DEF_ADJUST);
+    state.autoStrength = false;
     state.tab = 'style'; state.cat = '影调'; state.ratio = '自由'; state.rotate = 0; state.flipH = false; state.flipV = false; state.cropRect = null; state.collapsed = false;
     state.zoom = 1; state.zoomX = 0; state.zoomY = 0;
     const fav = state.lib.find((x) => FAV[x.id]); state.refId = (fav || state.lib[0] || {}).id || null;
@@ -1372,22 +1449,25 @@
       outCanvas.getContext('2d').putImageData(new ImageData(out, w, h), 0, 0);
       // putImageData 已复制像素；在 PNG 编码前释放大数组/输入画布引用，降低峰值内存。
       cropped.width = 1; cropped.height = 1; cropped = null; data = null; mask = null; out = null;
-      // 无损 PNG 编码（DEFLATE 无损压缩，像素与调色结果逐字节一致）；不传 quality，不经过 JPEG 有损量化。
-      const blob = await new Promise((res, rej) => outCanvas.toBlob((b) => (b ? res(b) : rej(new Error('生成无损图片失败'))), 'image/png'));
+      // 默认仍为原尺寸无损 PNG；用户主动切到 JPG 时使用 q93 轻量导出（体积约小4倍，适合直接分享）。
+      const jpeg = state.exportFormat === 'jpeg';
+      const mime = jpeg ? 'image/jpeg' : 'image/png', ext = jpeg ? 'jpg' : 'png';
+      const formatLabel = jpeg ? 'JPEG 93%' : '无损 PNG';
+      const blob = await new Promise((res, rej) => outCanvas.toBlob((b) => (b ? res(b) : rej(new Error('生成成片失败'))), mime, jpeg ? .93 : undefined));
       outCanvas.width = 1; outCanvas.height = 1; outCanvas = null;
       const base = (photo.name || 'photo').replace(/\.[^.]+$/, '');
       if (sess && typeof sess.onSave === 'function') {
-        const res = await sess.onSave(blob, { name: base + '.png', width: w, height: h });
+        const res = await sess.onSave(blob, { name: base + '.' + ext, width: w, height: h });
         const native = !!(res && res.native);
         // 提示保持短句，窄屏一行内完整显示（不用省略号截断）
-        toast((native ? '已保存到相册 · ' : '已下载成片 · ') + w + ' × ' + h + ' · 无损 PNG · 未写入片库', 3000);
+        toast((native ? '已保存到相册 · ' : '已下载成片 · ') + w + ' × ' + h + ' · ' + formatLabel + ' · 未写入片库', 3000);
       } else {
         const a = document.createElement('a');
         const url = URL.createObjectURL(blob);
-        a.href = url; a.download = '调色_' + base + '.png';
+        a.href = url; a.download = '调色_' + base + '.' + ext;
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 5000);
-        toast('已下载成片 · ' + w + ' × ' + h + ' · 无损 PNG · 未写入片库', 2800);
+        toast('已下载成片 · ' + w + ' × ' + h + ' · ' + formatLabel + ' · 未写入片库', 2800);
       }
     } catch (err) {
       console.error(err); toast('导出失败：' + (err && err.message ? err.message : err), 3200);
@@ -1424,10 +1504,10 @@
 
   function setLibrary(lib) {
     state.lib = (lib || []).map((x) => Object.assign({}, x));
-    const ids = new Set(state.lib.map((x) => x.id));
+    const ids = new Set(state.lib.map((x) => x.id).concat(extraRefs.map((x) => x.id)));
     Object.keys(refCache).forEach((k) => { if (!ids.has(k)) delete refCache[k]; });
     syncFav();
-    if (!state.lib.some((x) => x.id === state.refId)) {
+    if (!findRefItem(state.refId)) {
       const fav = state.lib.find((x) => FAV[x.id]);
       state.refId = (fav || state.lib[0] || {}).id || null;
     }
@@ -1459,6 +1539,7 @@
     // 而滑块已停在 78%/76%，出现拇指与已填充颜色对不上。值变化时会即时 paintRange。
     lumaRange.value = String(Math.round(state.luma * 100)); chromaRange.value = String(Math.round(state.chroma * 100));
     paintRange(lumaRange); paintRange(chromaRange);
+    syncAutoActions();
   }
   let uiInited = false;
 
@@ -1526,6 +1607,7 @@
   };
 
   window.addEventListener('resize', () => { if (active) window.Tinge.sync(); });
+  window.addEventListener('pagehide', () => { extraRefs.forEach((x) => { try { URL.revokeObjectURL(x.src); } catch (_) { /* noop */ } }); });
   window.addEventListener('keydown', (e) => {
     if (!active) return;
     if (e.key === 'Escape') { if (window.Tinge.back()) e.preventDefault(); }
