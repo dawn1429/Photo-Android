@@ -16,8 +16,8 @@ android {
         applicationId 'com.xianying.darkroom'
         minSdk 26
         targetSdk 34
-        versionCode 230
-        versionName '0.23.0'
+        versionCode 240
+        versionName '0.24.0'
         resConfigs 'zh', 'en'
     }
 

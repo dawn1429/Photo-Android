@@ -9,9 +9,9 @@
 | 项目 | 信息 |
 |---|---|
 | 应用名 / 平台 | **Photo 安卓版** · Android 8.0+（minSdk 26 / targetSdk 34） |
-| 最新版本 | **v0.23.0**（versionCode 230） |
-| 安装包 | [`dist/Photo-v0.23.0-android.apk`](dist/Photo-v0.23.0-android.apk) · 1,327,618 字节（约 1.27 MB） |
-| SHA-256 | `7F7B91D6FB1F08DD33F22616B167CBB4083E4585389BC46D9A52ECE085133517` |
+| 最新版本 | **v0.24.0**（versionCode 240） |
+| 安装包 | [`dist/Photo-v0.24.0-android.apk`](dist/Photo-v0.24.0-android.apk) · 1,328,214 字节（约 1.27 MB） |
+| SHA-256 | `DF9454A1180433F3FED8A19D45D440ADA2AA3A9D949394EF04EE019B07ADAC5F` |
 | 签名 / 对齐 | APK Signature Scheme v2 验签通过 · `zipalign -c 4` 通过 |
 | 包名 | `com.xianying.darkroom`（应用名 `Photo`） |
 
@@ -33,7 +33,7 @@
 
 ### 1. 手机直接安装
 
-1. 下载 [`Photo-v0.23.0-android.apk`](dist/Photo-v0.23.0-android.apk) 到 Android 手机。
+1. 下载 [`Photo-v0.24.0-android.apk`](dist/Photo-v0.24.0-android.apk) 到 Android 手机。
 2. 允许「安装未知来源应用」，完成系统安装验证即可安装。
 3. 打开后即可离线使用片库/抽片/调色/外观/直方图；在线推荐直接使用手机自己的网络，无需再配置电脑服务。
 
@@ -48,7 +48,7 @@ python server.py --port 8765 --host 0.0.0.0
 - 电脑浏览器打开 <http://127.0.0.1:8765/>；这是桌面开发模式的 `/api/search` 兼容路径。**安卓 APK 不需要它，也不会访问任何电脑地址。**
 - 不能用 `python -m http.server` 代替，推荐/代理需要 `/api/search`、`/api/image` 端点。
 - 桌面开发模式下在线检索由 `server.py` 发起；安卓端由手机自己联网。
-- 页面壳缓存为 `photo-shell-v0.23.0`；若浏览器仍显示旧版，刷新一次。
+- 页面壳缓存为 `photo-shell-v0.24.0`；若浏览器仍显示旧版，刷新一次。
 
 ### 3. 从源码构建 Android APK
 
@@ -63,11 +63,20 @@ python server.py --port 8765 --host 0.0.0.0
 | `android/` | Android 原生 WebView 壳：相册/文件选择器、分享/拖放桥、MediaStore 保存相册、`fullSensor` 横竖屏、资源同步 |
 | `server.py` `assets/` | 本地静态服务、推荐检索与图片代理、演示图片 |
 | `dist/` | 只保留最新安卓版 APK 与其 `.sha256` |
-| `docs/` | 各版本实现与真机验收说明（v0.8–v0.23.0） |
+| `docs/` | 各版本实现与真机验收说明（v0.8–v0.24.0） |
 | `tools/` `tests/` | 自动回归脚本、构建与图标生成脚本；大体积 DNG 私有样张不随仓库发布 |
 | `screenshots/` | 精选桌面验收与安卓真机截图 |
 
-## 最新更新 v0.23.0
+## 最新更新 v0.24.0
+
+- **修复 v0.23 人像脸部锯齿暗红褐斑块**：旧蒙版 `y<40` 把脸内Y≈37阴影判0，`outside=1-mEff`逐像素跳变造成硬边；v0.24 全部改连续软门（亮度Y20→55渐入、248→258渐出；红绿轴连续衰减；去掉0.02硬阈值），加两次3×3盒式羽化。
+- **outside背景增益改smoothstep区域权重**：mEff≤0.08纯背景、≥0.35纯皮肤、中间连续；脸内深阴影权重从0→0.234，p1027脸部空洞率从约20%→**0.00%（0/89600）**。
+- **色彩保持**：人像L33.3/彩度12.5/脸RGB(180,165,151)（Colorby183,166,149）；雪景L52.4/彩度6.9/脸RGB(178,174,174)（原图178,170,169）；建筑L50.1/彩度17.5/hue-42°。
+- **验收**：20浏览器脚本＋5 Node引擎脚本全过；新增 `test_tinge_engine_v024.cjs` PASS2（深阴影权重0.234、空洞0.00%、相邻跳变0.187<0.32、连续亮度门）。
+- **真机**：已覆盖安装 vivo V2309A（versionCode240，lastUpdateTime 2026-12-27 18:02:39），启动进入调色稳定；最终Colorby复测待WorkBuddy重跑。APK `Photo-v0.24.0-android.apk` **1,328,214字节**，SHA-256 `DF9454A1180433F3FED8A19D45D440ADA2AA3A9D949394EF04EE019B07ADAC5F`。详见 [`docs/v0.24.0更新说明.md`](docs/v0.24.0更新说明.md)。
+
+### v0.23.0：冷白皮肤色蒙版、空间先验、人像亮度锁±2L（历史）
+
 
 - **修好冷/白皮肤色蒙版（WorkBuddy v0.22 真机根因）**：Cr138±36 / Cb116±36、饱和度0.58起衰减、允许R≥G−4；再加中心偏上高斯人脸先验，p1027脸权≈0.78、p978≈0.53（旧0.166/0.036），背景全图均权<0.2。
 - **人像负向亮度锁定**：负向shift保留35%→20%，portrait>0.5时均值锁原图±2L；冷参考skinK最高0.94、非线性蒙版放大1.8×、提亮/去橙真正生效。

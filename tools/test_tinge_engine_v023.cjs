@@ -1,4 +1,4 @@
-/* Photo v0.23.0 · 宽肤色蒙版 + 中心人脸先验 + 人像负向亮度限制 + 冷参考肤色回拉 */
+/* Photo v0.24.0 · 宽肤色蒙版 + 中心人脸先验 + 人像负向亮度限制 + 冷参考肤色回拉 */
 const fs=require('fs'),vm=require('vm'),assert=require('assert');vm.runInThisContext(fs.readFileSync('js/tinge-engine.js','utf8'));const E=globalThis.TingeEngine;
 function image(w,h,fn){const data=new Uint8ClampedArray(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4,c=fn(x,y,w,h);data[i]=c[0];data[i+1]=c[1];data[i+2]=c[2];data[i+3]=255;}return{data,width:w,height:h};}
 function regionMean(mask,w,x0,y0,x1,y1){let s=0,n=0;for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){s+=mask[y*w+x];n++;}return s/n;}
@@ -30,4 +30,4 @@ const adaptive=Array.from(E.applyImageData(px,1,1,lut,N,{skinMask:mask,skinProte
 const dist=(a,b=px)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
 assert(dist(adaptive)<dist(base)-10,{base,adaptive,db:dist(base),da:dist(adaptive)});
 console.log('✓ 冷参考肤色自适应：基础冷暗输出',base.slice(0,3),'距原肤色',dist(base).toFixed(1),'→ 自适应',adaptive.slice(0,3),'距离仅',dist(adaptive).toFixed(1));
-console.log('PASS 4 checks · TingeEngine v0.23.0 冷白肤色蒙版 / 空间先验 / 人像亮度锁 / 冷调脸回拉');
+console.log('PASS 4 checks · TingeEngine v0.24.0 冷白肤色蒙版 / 空间先验 / 人像亮度锁 / 冷调脸回拉');

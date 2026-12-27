@@ -72,11 +72,13 @@
       // 复用与 skinMask 一致的 YCbCr 软权重统计肤色面积，供人像保守影调与自动强度使用。
       const yr = data[i], yg = data[i + 1], yb = data[i + 2];
       const yy = .299 * yr + .587 * yg + .114 * yb;
-      if (yy >= 40 && yy <= 248 && yr + 4 >= yg) {
+      const yGateA = clamp((yy - 20) / 35, 0, 1) * (1 - clamp((yy - 248) / 10, 0, 1));
+      const rgGateA = clamp((yr - yg + 8) / 12, 0, 1);
+      if (yGateA > 0 && rgGateA > 0) {
         const cb = 128 - .168736 * yr - .331264 * yg + .5 * yb;
         const cr = 128 + .5 * yr - .418688 * yg - .081312 * yb;
         const wc = (1 - clamp(Math.abs(cr - 138) / 36, 0, 1)) * (1 - clamp(Math.abs(cb - 116) / 36, 0, 1));
-        if (wc > .02) {
+        if (wc > 0) {
           const mx = Math.max(yr, yg, yb), mn = Math.min(yr, yg, yb), sat = (mx - mn) / (mx + 1e-3);
           let prior = 1;
           if (imageData.width && imageData.height) {
@@ -84,7 +86,7 @@
             const ny = Math.floor(p / imageData.width) / Math.max(1, imageData.height - 1) - .42;
             prior = Math.exp(-((nx / .28) * (nx / .28) + (ny / .25) * (ny / .25)));
           }
-          skinSum += clamp(wc * (1 - clamp((sat - .58) / .28, 0, 1)), 0, 1) * prior;
+          skinSum += clamp(wc * yGateA * rgGateA * (1 - clamp((sat - .58) / .28, 0, 1)), 0, 1) * prior;
         }
       }
     }
@@ -236,31 +238,54 @@
   }
 
   /* 肤色权重：YCbCr 肤色范围 + 饱和度/通道约束，做软权重（0..1） */
+  function softMaskBlur(mask, w, h, passes) {
+    const tmp = new Float32Array(mask.length);
+    for (let pass = 0; pass < passes; pass++) {
+      for (let y = 0; y < h; y++) {
+        const row = y * w;
+        for (let x = 0; x < w; x++) {
+          const l = row + (x > 0 ? x - 1 : 0), c = row + x, r = row + (x + 1 < w ? x + 1 : w - 1);
+          tmp[c] = (mask[l] + mask[c] + mask[r]) / 3;
+        }
+      }
+      for (let x = 0; x < w; x++) {
+        for (let y = 0; y < h; y++) {
+          const u = (y > 0 ? y - 1 : 0) * w + x, c = y * w + x, d = (y + 1 < h ? y + 1 : h - 1) * w + x;
+          mask[c] = (tmp[u] + tmp[c] + tmp[d]) / 3;
+        }
+      }
+    }
+    return mask;
+  }
   function skinMask(rgba, w, h) {
     const n = w * h, mask = new Float32Array(n), data = rgba;
     for (let p = 0, i = 0; p < n; p++, i += 4) {
       const r = data[i], g = data[i + 1], b = data[i + 2];
       const y = 0.299 * r + 0.587 * g + 0.114 * b;
-      if (y < 40 || y > 248) continue;
+      // v0.23 斑块回归修复：亮度20→55连续渐入、248→258渐出；不再通过if直接清零脸内阴影。
+      const yGate = clamp((y - 20) / 35, 0, 1) * (1 - clamp((y - 248) / 10, 0, 1));
+      if (yGate <= 0) continue;
       const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
       const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
       // v0.23：旧 Cr152±24 / Cb106±24 对冷、白皮几乎不给权重；按实测脸部YCrCb分布校准为 Cr138±36 / Cb116±36，饱和0.58起衰减。
       const wCr = 1 - clamp(Math.abs(cr - 138) / 36, 0, 1);
       const wCb = 1 - clamp(Math.abs(cb - 116) / 36, 0, 1);
-      let wgt = wCr * wCb;
-      if (wgt > 0.02) {
+      const chromaGate = wCr * wCb;
+      if (chromaGate > 0) {
         const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
         const sat = (mx - mn) / (mx + 1e-3);
         const wSat = 1 - clamp((sat - 0.58) / 0.28, 0, 1);
-        if (r + 4 < g) wgt = 0;
+        // 红绿轴改为连续衰减：r-g<-8为0，+4以上为1，中间平滑过渡，不再硬切出边界。
+        const rgGate = clamp((r - g + 8) / 12, 0, 1);
         // 中心偏上的人像空间先验：压低背景/建筑/边缘误检，同时保留脸部高权重（σx.28/σy.25，实测p1027≈0.78、p978≈0.54）。
         const x = p % w, y = (p / w) | 0;
         const nx = x / Math.max(1, w - 1) - .5, ny = y / Math.max(1, h - 1) - .42;
         const prior = Math.exp(-((nx / .28) * (nx / .28) + (ny / .25) * (ny / .25)));
-        mask[p] = clamp(wgt * wSat * prior, 0, 1);
+        mask[p] = clamp(chromaGate * yGate * rgGate * wSat * prior, 0, 1);
       }
     }
-    return mask;
+    // 两次3×3盒式羽化（共享一份临时数组，避免全尺寸导出额外多份大缓冲），抹平蒙版硬边/锯齿。
+    return softMaskBlur(mask, w, h, 2);
   }
 
   /* 亮度盒式模糊（两次滑动窗口 O(n)），给清晰度 / 锐化做局部反差基底 */
@@ -364,7 +389,7 @@
         /* — 肤色保护：往原像素方向拉回一部分 — */
         if (doSkin) {
           const m = skin[q];
-          if (m > 0.02) {
+          if (m > 0.001) {
             // 高置信人像对蒙版做温和非线性放大（1.35×），让浅肤色0.6–0.9权重更接近“脸保持”，非人像仅1.08×不抢建筑风格。
             const mEff = Math.min(1, m * (1 + 0.80 * portraitSkin));
             const k = mEff * skinK;
@@ -380,7 +405,9 @@
           }
           // 人像背景/发丝（非肤色区）在肤色保护后额外获得约12%彩度，脸保持或略降，避免“脸干净但环境发闷”。
           if (portraitSkin > 0.05) {
-            const outside = 1 - Math.min(1, m * (1 + 0.80 * portraitSkin));
+            const mEffOut = Math.min(1, m * (1 + 0.80 * portraitSkin));
+            // 用 smoothstep(0.35→0.08) 代替逐像素 1-m：脸内阴影与皮肤之间连续渐变，不再出现±1像素锯齿斑块。
+            const ot = clamp((.35 - mEffOut) / (.35 - .08), 0, 1), outside = ot * ot * (3 - 2 * ot);
             if (outside > 0.05) {
               const f = 1 + 0.12 * portraitSkin * outside, lumOut = .2126 * r + .7152 * g + .0722 * b;
               r = lumOut + (r - lumOut) * f; g = lumOut + (g - lumOut) * f; b = lumOut + (b - lumOut) * f;

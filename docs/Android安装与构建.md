@@ -1,18 +1,26 @@
-# Photo Android APK · 安装与构建（v0.23.0）
+# Photo Android APK · 安装与构建（v0.24.0）
 
-版本：`0.23.0`（versionCode `230`） · 包名：`com.xianying.darkroom` · 桌面名：**Photo（安卓版）**
+版本：`0.24.0`（versionCode `240`） · 包名：`com.xianying.darkroom` · 桌面名：**Photo（安卓版）**
 
-安装包：[`dist/Photo-v0.23.0-android.apk`](../dist/Photo-v0.18.0-android.apk)
+安装包：[`dist/Photo-v0.24.0-android.apk`](../dist/Photo-v0.18.0-android.apk)
 
-- 大小：1,327,618 字节（约 1.27 MB）
-- SHA-256：`7F7B91D6FB1F08DD33F22616B167CBB4083E4585389BC46D9A52ECE085133517`
-- 校验文件：[`dist/Photo-v0.23.0-android.sha256`](../dist/Photo-v0.18.0-android.sha256)
+- 大小：1,328,214 字节（约 1.27 MB）
+- SHA-256：`DF9454A1180433F3FED8A19D45D440ADA2AA3A9D949394EF04EE019B07ADAC5F`
+- 校验文件：[`dist/Photo-v0.24.0-android.sha256`](../dist/Photo-v0.18.0-android.sha256)
 - 签名：本地发布密钥 RSA 2048，APK Signature Scheme v2 验签通过（证书 SHA-256 `77bcba1341ece454efa3a2d2ae8631eb67ac84a27bb13a88a66979f633d792da`，与旧版相同），`zipalign -c 4` 通过；可覆盖升级并保留数据
 - 系统要求：Android 8.0+（minSdk 26，targetSdk 34，compileSdk 35）
 - 构建：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\build_android.ps1 -Variant release`（便携 JDK17/Gradle 8.9/Android SDK 35）
 - 包内 `assets/www` 32 个资源与当前工作区逐个 SHA-256 一致
 
-## v0.23.0：冷白皮蒙版修复 · 人脸空间先验 · 人像亮度锁±2L · 背景通透/建筑彩度回补
+## v0.24.0：肤色蒙版全软过渡+两次羽化，消除脸部暗红褐斑块
+
+- 亮度20→55渐入/248→258渐出、红绿轴连续衰减、去除0.02硬阈值；两次3×3盒式羽化；outside改smoothstep区域增益。
+- p1027脸部空洞率≈20%→0.00%，深阴影权重0→0.234，色彩指标保持v0.23达标值。
+- 20浏览器+5Node测试全过；已覆盖安装vivo v0.24.0（versionCode240，18:02:39）。APK 1,328,214B SHA-256 `DF9454A1180433F3FED8A19D45D440ADA2AA3A9D949394EF04EE019B07ADAC5F`。详见 [`v0.24.0更新说明.md`](v0.24.0更新说明.md)。
+
+---
+
+v0.23.0 历史记录：冷白皮蒙版修复 · 人脸空间先验 · 人像亮度锁±2L · 背景通透/建筑彩度回补
 
 - 肤色检测放宽到Cr138±36/Cb116±36/sat0.58并加中心先验；p1027脸权0.166→0.78、p9780.036→0.53；背景误检抑制。
 - 冷参考K最高0.94、局部提亮/去橙真正生效；非肤色背景+12%彩度；自动人像色感再+4%。
