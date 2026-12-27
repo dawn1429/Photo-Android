@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Photo v0.22.0 追色交互专项：自动匹配、肤色优化开关、相册临时参考不入库、PNG/JPG导出、参考条尽头不误翻页。"""
+"""Photo v0.23.0 追色交互专项：自动匹配、肤色优化开关、相册临时参考不入库、PNG/JPG导出、参考条尽头不误翻页。"""
 import base64,json,shutil,subprocess,sys,time,urllib.request
 from pathlib import Path
 import websocket
@@ -51,7 +51,7 @@ try:
     if not page: raise RuntimeError('chrome start failed')
     cdp=CDP(page['webSocketDebuggerUrl']); cdp.send('Page.enable'); cdp.send('Runtime.enable'); cdp.send('DOM.enable'); cdp.send('Emulation.setDeviceMetricsOverride',{'width':390,'height':844,'deviceScaleFactor':2,'mobile':False})
     stub="""window.__savedGallery=[];window.XianyingAndroid={getServerInfo:function(){return '{}';},openServerSettings:function(){},getIncomingImages:function(){return '[]';},ackIncomingImage:function(){},saveImageToGallery:function(n,m,b){window.__savedGallery.push({name:n,mime:m,len:b.length,head:b.slice(0,64)});return JSON.stringify({ok:true,name:n,bucket:'Pictures/Photo'});},getGalleryImageStatus:function(n,s){return JSON.stringify({exists:false});}};"""
-    cdp.send('Page.addScriptToEvaluateOnNewDocument',{'source':stub}); cdp.send('Page.navigate',{'url':BASE}); cdp.send('Page.bringToFront'); cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && !!window.Tinge",30,'seed'); assert cdp.js('XY.APP_VERSION')=='0.22.0'
+    cdp.send('Page.addScriptToEvaluateOnNewDocument',{'source':stub}); cdp.send('Page.navigate',{'url':BASE}); cdp.send('Page.bringToFront'); cdp.wait("document.querySelectorAll('#libGrid .tile').length===9 && !!window.Tinge",30,'seed'); assert cdp.js('XY.APP_VERSION')=='0.23.0'
     cdp.js("document.querySelector('.dock-btn[data-tab=\"tinge\"]').click();true"); cdp.wait("window.Tinge.isActive() && !document.querySelector('#tingeLayer').shadowRoot.querySelector('#phone').classList.contains('empty')===false",8,'tinge empty')
     actions=cdp.js("(()=>{const sr=document.querySelector('#tingeLayer').shadowRoot;return {labels:[...sr.querySelectorAll('.auto-actions .auto-pill')].map(b=>b.textContent.trim()),skin:sr.querySelector('#skinToggleBtn').classList.contains('on'),fmt:sr.querySelector('#formatBtn').textContent.trim(),auto:sr.querySelector('#autoStrengthBtn').getAttribute('aria-pressed')}})()")
     assert actions['labels']==['自动','肤色','相册','PNG'] and actions['skin'] and actions['fmt']=='PNG' and actions['auto']=='false',actions
@@ -72,7 +72,7 @@ try:
     before=cdp.js("(()=>{const sr=document.querySelector('#tingeLayer').shadowRoot;return {l:sr.querySelector('#lumaOut').textContent,c:sr.querySelector('#chromaOut').textContent,pix:sr.querySelector('#viewCanvas').getContext('2d').getImageData(200,300,1,1).data.join(',')}})()")
     cdp.js("document.querySelector('#tingeLayer').shadowRoot.querySelector('#autoStrengthBtn').click();true"); time.sleep(.35)
     auto=cdp.js("(()=>{const sr=document.querySelector('#tingeLayer').shadowRoot;return {on:sr.querySelector('#autoStrengthBtn').classList.contains('on'),l:sr.querySelector('#lumaOut').textContent,c:sr.querySelector('#chromaOut').textContent,toast:sr.querySelector('#toast').textContent,skin:sr.querySelector('#skinToggleBtn').classList.contains('on')}})()")
-    assert auto['on'] and auto['l']=='60%' and auto['c']=='84%' and '自动匹配' in auto['toast'] and '人像保守' in auto['toast'],auto
+    assert auto['on'] and auto['l'] in ('60%','61%') and auto['c']=='88%' and '自动匹配' in auto['toast'] and '人像保守' in auto['toast'],auto
     cdp.shot('01-auto-skin-actions.png',.15)
     print(f"✓ 自动匹配：竖幅肤色人像自动推荐 光感 {auto['l']} / 色感 {auto['c']}（默认 {before['l']}/{before['c']}），提示「{auto['toast']}」，`自动` 胶囊高亮；手调滑杆会自动退回手动状态",flush=True)
     # 肤色优化开关：关闭后重新渲染，肤色相关像素改变；再开恢复
@@ -113,7 +113,7 @@ try:
     cdp.js("document.querySelector('#tingeLayer').shadowRoot.querySelector('#formatBtn').click();true")
     assert cdp.js("document.querySelector('#tingeLayer').shadowRoot.querySelector('#formatBtn').textContent.trim()")=='PNG'
     print('✓ 导出格式可选：默认仍无损PNG；切JPG后导出',sv['name'],'· image/jpeg · 体积',round(sv['len']*0.75/1024),'KB（JPEG头 FFD8FF）；再点可切回PNG',flush=True)
-    print('PASS 7 checks · Photo v0.22.0 自动强度 / 肤色优化 / 相册临时参考 / 防误翻页 / 参考自动定位高亮 / JPEG-PNG切换',flush=True)
+    print('PASS 7 checks · Photo v0.23.0 自动强度 / 肤色优化 / 相册临时参考 / 防误翻页 / 参考自动定位高亮 / JPEG-PNG切换',flush=True)
 finally:
     try:
         if cdp: cdp.send('Browser.close')

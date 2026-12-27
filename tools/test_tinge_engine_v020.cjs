@@ -29,7 +29,9 @@ assert(neutralChroma < 6.0, neutralChroma);
 assert(coloredChroma > neutralChroma * 2.0 && colored[1] > 30, { neutralChroma, coloredChroma, inputColoredChroma });
 console.log('✓ 中性保护：强橙参考下灰点色度仅', neutralChroma.toFixed(2), '（保护前约 >15）；高彩暖色样本 Lab a', colored[1].toFixed(2), '、色度', coloredChroma.toFixed(2), '仍完整接受参考色度迁移（远高于中性区域）');
 // 4) 肤色蒙版/三线性应用仍工作，输出尺寸与 alpha 正确。
-const sk = E.skinMask(new Uint8ClampedArray([224, 172, 140, 255, 30, 60, 120, 255]), 2, 1); assert(sk[0] > .05 && sk[1] === 0, Array.from(sk));
+const skPx = new Uint8ClampedArray(9 * 9 * 4); for (let i = 0; i < skPx.length; i += 4) { skPx[i] = 30; skPx[i + 1] = 60; skPx[i + 2] = 120; skPx[i + 3] = 255; }
+const skinCenter = (4 * 9 + 4) * 4; skPx[skinCenter] = 224; skPx[skinCenter + 1] = 172; skPx[skinCenter + 2] = 140;
+const sk = E.skinMask(skPx, 9, 9); assert(sk[4 * 9 + 4] > .2 && sk[0] === 0, { center: sk[4 * 9 + 4], corner: sk[0] });
 const out = E.applyImageData(new Uint8ClampedArray([128, 128, 128, 255]), 1, 1, cubes.style, N, { luma: .78, chroma: .76, skinMask: sk, skinProtect: .68 });
 assert(out.length === 4 && out[3] === 255 && out[0] > 0, Array.from(out));
 console.log('PASS 4 checks · TingeEngine v0.20.0 抗污染统计 / 高光软肩 / 中性保护 / 输出完整');

@@ -1,4 +1,4 @@
-/* Photo v0.22.0 · 调色（追色 / 调整 / 裁剪）界面与渲染管线 —— Photo 的第四个主界面
+/* Photo v0.23.0 · 调色（追色 / 调整 / 裁剪）界面与渲染管线 —— Photo 的第四个主界面
  *
  * 产品逻辑：
  *   · 照片 A（待调色照片）由本界面的「导入照片」临时选入，只在内存中处理（导入后不再提供换照片，用左上角×放弃回空状态）：
@@ -21,7 +21,7 @@
   document.body.appendChild(host);
   const root = host.attachShadow({ mode: 'open' });
   const styleLink = document.createElement('link');
-  styleLink.rel = 'stylesheet'; styleLink.href = 'css/tinge.css?v=0.22.0';
+  styleLink.rel = 'stylesheet'; styleLink.href = 'css/tinge.css?v=0.23.0';
   root.appendChild(styleLink);
   const mount = document.createElement('div');
   mount.innerHTML = window.TINGE_SHELL || '';
@@ -326,7 +326,7 @@
       skinProtect: state.skinProtect ? SKIN_PROTECT : 0,
       portraitScore: portrait,
       coldShift: coldShift,
-      skinLift: 0.032 * portrait * (1 - 0.7 * coldShift),
+      skinLift: 0.040 * portrait * (1 - 0.9 * coldShift),
       skinDesat: 0.12 * portrait,
     };
   }
@@ -810,7 +810,9 @@
     const srcC = photo.profile && photo.profile.meanChroma != null ? photo.profile.meanChroma : Math.hypot((photo.profile && photo.profile.meanA) || 0, (photo.profile && photo.profile.meanB) || 0);
     const lowColor = 1 - Math.max(0, Math.min(1, (srcC - 3) / 9));
     const luma = Math.max(.55, Math.min(.82, .72 - .12 * p));
-    const chroma = Math.max(.72, Math.min(1, .90 - .06 * p + .07 * lowColor));
+    // v0.23：仅高置信人像的色感档额外+4%（88→92、93→96），建筑/风景维持89%不推过参考彩度。
+    const portraitBoost = .04 * Math.max(0, Math.min(1, (p - .35) / .65));
+    const chroma = Math.max(.72, Math.min(1, .90 - .06 * p + .07 * lowColor + portraitBoost));
     return { luma: Math.round(luma * 100) / 100, chroma: Math.round(chroma * 100) / 100, portrait: p, lowColor: lowColor };
   }
   function applyAutoStrength(showToast) {
@@ -1107,7 +1109,7 @@
       const clamped = Math.max(0, Math.min(g.maxScroll, want));
       g.scroller.scrollLeft = clamped;
       if (!g.moved && Math.abs(dx) > 5) { g.moved = true; g.scroller.classList.add('dragging'); }
-      // v0.22.0：参考/分类/比例条到尽头只做有边界的横向滚动，绝不再把手势移交给整页翻页。
+      // v0.23.0：参考/分类/比例条到尽头只做有边界的横向滚动，绝不再把手势移交给整页翻页。
       // 避免滑到参考条末端继续左拖就误切到「调整」页；整页切换仍可在面板空白/标题或文字标签上左右滑。
       if (g.moved && e.cancelable) e.preventDefault();
       return;

@@ -72,13 +72,19 @@
       // 复用与 skinMask 一致的 YCbCr 软权重统计肤色面积，供人像保守影调与自动强度使用。
       const yr = data[i], yg = data[i + 1], yb = data[i + 2];
       const yy = .299 * yr + .587 * yg + .114 * yb;
-      if (yy >= 40 && yy <= 248 && yr >= yg) {
+      if (yy >= 40 && yy <= 248 && yr + 4 >= yg) {
         const cb = 128 - .168736 * yr - .331264 * yg + .5 * yb;
         const cr = 128 + .5 * yr - .418688 * yg - .081312 * yb;
-        const wc = (1 - clamp(Math.abs(cr - 152) / 24, 0, 1)) * (1 - clamp(Math.abs(cb - 106) / 24, 0, 1));
+        const wc = (1 - clamp(Math.abs(cr - 138) / 36, 0, 1)) * (1 - clamp(Math.abs(cb - 116) / 36, 0, 1));
         if (wc > .02) {
           const mx = Math.max(yr, yg, yb), mn = Math.min(yr, yg, yb), sat = (mx - mn) / (mx + 1e-3);
-          skinSum += clamp(wc * (1 - clamp((sat - .42) / .28, 0, 1)), 0, 1);
+          let prior = 1;
+          if (imageData.width && imageData.height) {
+            const nx = (p % imageData.width) / Math.max(1, imageData.width - 1) - .5;
+            const ny = Math.floor(p / imageData.width) / Math.max(1, imageData.height - 1) - .42;
+            prior = Math.exp(-((nx / .28) * (nx / .28) + (ny / .25) * (ny / .25)));
+          }
+          skinSum += clamp(wc * (1 - clamp((sat - .58) / .28, 0, 1)), 0, 1) * prior;
         }
       }
     }
@@ -126,8 +132,10 @@
     // 人像保守：参考的高反差/暗调不强行压到脸上；风景保持原来的强风格空间。
     const k = clamp(ref.stdL / Math.max(4, src.stdL), 0.72, 1.50 - .48 * portrait);
     let shift = clamp(ref.meanL - src.meanL, -14, 14);
-    if (shift < 0) shift *= 1 - .65 * portrait;
+    if (shift < 0) shift *= 1 - .80 * portrait;
     shift *= 1 - .12 * portrait;
+    // 人像均值亮度锁定在原图 ±2 L 内：Colorby 的人像均值紧贴原图，环境可风格化但脸/整体曝光不被暗参考拖走。
+    if (portrait > .5) shift = Math.max(-2, Math.min(2, shift));
     const mean = src.meanL + shift;
     for (let i = 0; i <= MN; i++) {
       const L = i / MN * 100;
@@ -183,7 +191,7 @@
           // 暗部收束主要保护人像黑发/暗肤；风景/建筑只保留轻量收束，避免夜景、紫调建筑被压得“暗而不艳”。
           const lowRoll = 1 - 0.18 * (0.28 + 0.72 * clamp(src.portraitScore || 0, 0, 1)) * clamp((25 - L) / 25, 0, 1);
           // 放开高彩背景/发丝约26%（低彩场景不加成，避免雨雪发艳）；白灰仍由 neutralGain 保护，肤色随后在 applyImageData 单独回拉与去橙。
-          const colorLift = 1 + 0.28 * clamp((chromaMag - 2) / 10, 0, 1) * Math.max(clamp(src.portraitScore || 0, 0, 1), 1 - lowColor);
+          const colorLift = 1 + 1.20 * clamp((chromaMag - 2) / 10, 0, 1) * Math.max(clamp(src.portraitScore || 0, 0, 1), 1 - lowColor);
           const gain = neutralGain * highRoll * lowRoll * colorLift;
           let am = clamp(a + gain * (shiftA + (a - src.meanA) * (kA - 1)), -95, 95);
           let bm = clamp(bb + gain * (shiftB + (bb - src.meanB) * (kB - 1)), -95, 95);
@@ -236,15 +244,20 @@
       if (y < 40 || y > 248) continue;
       const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
       const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
-      const wCr = 1 - clamp(Math.abs(cr - 152) / 24, 0, 1);
-      const wCb = 1 - clamp(Math.abs(cb - 106) / 24, 0, 1);
+      // v0.23：旧 Cr152±24 / Cb106±24 对冷、白皮几乎不给权重；按实测脸部YCrCb分布校准为 Cr138±36 / Cb116±36，饱和0.58起衰减。
+      const wCr = 1 - clamp(Math.abs(cr - 138) / 36, 0, 1);
+      const wCb = 1 - clamp(Math.abs(cb - 116) / 36, 0, 1);
       let wgt = wCr * wCb;
       if (wgt > 0.02) {
         const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
         const sat = (mx - mn) / (mx + 1e-3);
-        const wSat = 1 - clamp((sat - 0.42) / 0.28, 0, 1);
-        if (r < g) wgt = 0;
-        mask[p] = clamp(wgt * wSat, 0, 1);
+        const wSat = 1 - clamp((sat - 0.58) / 0.28, 0, 1);
+        if (r + 4 < g) wgt = 0;
+        // 中心偏上的人像空间先验：压低背景/建筑/边缘误检，同时保留脸部高权重（σx.28/σy.25，实测p1027≈0.78、p978≈0.54）。
+        const x = p % w, y = (p / w) | 0;
+        const nx = x / Math.max(1, w - 1) - .5, ny = y / Math.max(1, h - 1) - .42;
+        const prior = Math.exp(-((nx / .28) * (nx / .28) + (ny / .25) * (ny / .25)));
+        mask[p] = clamp(wgt * wSat * prior, 0, 1);
       }
     }
     return mask;
@@ -290,7 +303,7 @@
     const NN = N * N, strideG = N * 3, strideR = NN * 3;
     const skin = p.skinMask || null, baseSkinK = p.skinProtect == null ? 0.62 : p.skinProtect;
     const portraitSkin = clamp(p.portraitScore || 0, 0, 1), coldShift = clamp(p.coldShift || 0, 0, 1);
-    const skinK = baseSkinK > 0 ? Math.min(.88, baseSkinK + (0.08 + 0.10 * coldShift) * portraitSkin * (baseSkinK / .68)) : 0;
+    const skinK = baseSkinK > 0 ? Math.min(.94, baseSkinK + (0.12 + 0.20 * coldShift) * portraitSkin * (baseSkinK / .68)) : 0;
     const skinLift = p.skinLift == null ? 0 : clamp(p.skinLift, 0, .06);
     const skinDesat = p.skinDesat == null ? 0 : clamp(p.skinDesat, 0, .35);
 
@@ -352,16 +365,26 @@
         if (doSkin) {
           const m = skin[q];
           if (m > 0.02) {
-            const k = m * skinK;
+            // 高置信人像对蒙版做温和非线性放大（1.35×），让浅肤色0.6–0.9权重更接近“脸保持”，非人像仅1.08×不抢建筑风格。
+            const mEff = Math.min(1, m * (1 + 0.80 * portraitSkin));
+            const k = mEff * skinK;
             r += (rr / 255 - r) * k;
             g += (gg / 255 - g) * k;
             b += (bb / 255 - b) * k;
             // 人像肤色专属后处理：压低橙黄彩度10–15%，再轻提亮2–3L；环境仍吃满参考风格，脸保持干净中性微暖。
             if (skinDesat > 0) {
-              const lumSkin = .2126 * r + .7152 * g + .0722 * b, sf = 1 - m * skinDesat;
+              const lumSkin = .2126 * r + .7152 * g + .0722 * b, sf = 1 - mEff * skinDesat;
               r = lumSkin + (r - lumSkin) * sf; g = lumSkin + (g - lumSkin) * sf; b = lumSkin + (b - lumSkin) * sf;
             }
-            if (skinLift > 0) { const lf = m * skinLift; r += lf; g += lf; b += lf; }
+            if (skinLift > 0) { const lf = mEff * skinLift; r += lf; g += lf; b += lf; }
+          }
+          // 人像背景/发丝（非肤色区）在肤色保护后额外获得约12%彩度，脸保持或略降，避免“脸干净但环境发闷”。
+          if (portraitSkin > 0.05) {
+            const outside = 1 - Math.min(1, m * (1 + 0.80 * portraitSkin));
+            if (outside > 0.05) {
+              const f = 1 + 0.12 * portraitSkin * outside, lumOut = .2126 * r + .7152 * g + .0722 * b;
+              r = lumOut + (r - lumOut) * f; g = lumOut + (g - lumOut) * f; b = lumOut + (b - lumOut) * f;
+            }
           }
         }
 
